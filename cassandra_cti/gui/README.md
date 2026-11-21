@@ -51,6 +51,9 @@ GPL), not tkinter (dated, awkward for a dashboard layout).
 `tests/test_gui_runner.py` covers the runner and the form schema;
 `tests/test_gui_state.py` covers the workspace reader, the theme string and the
 config writer. All of it runs with no Qt, no display and no real `cassandra`
-binary (the CLI is faked with a `python -c` prefix). The widgets in `app.py`
-are not unit-tested; the layers below them plus the CLI's own suite carry the
-coverage.
+binary (the CLI is faked with a `python -c` prefix). `tests/test_gui_smoke.py`
+then builds the real `app.py` window offscreen (`QT_QPA_PLATFORM=offscreen`)
+against a throwaway workspace and walks every page, so a widget-level regression
+fails loudly instead of only surfacing when a human launches the app. It needs
+PySide6, so it skips where the gui extra is absent and runs in its own
+`gui-smoke` CI job.

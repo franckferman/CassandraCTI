@@ -95,3 +95,33 @@ jobs:
 
       - name: Run pytest
         run: pytest -q
+
+  gui-smoke:
+    name: GUI smoke (offscreen)
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+
+      - name: Install Qt runtime libraries
+        # The offscreen platform plugin still links libGL/libEGL, xcb, xkbcommon,
+        # dbus, glib, freetype and fontconfig (confirmed with ldd), so install
+        # them rather than rely on whatever the runner image happens to ship.
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libegl1 libgl1 libxkbcommon0 libxcb1 libdbus-1-3 \
+            libglib2.0-0 libfreetype6 libfontconfig1
+
+      - name: Install package with gui and test extras
+        run: pip install .[gui,test]
+
+      - name: Run GUI smoke test (headless)
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: pytest tests/test_gui_smoke.py -q
