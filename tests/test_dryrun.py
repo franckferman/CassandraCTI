@@ -10,7 +10,7 @@ import pytest
 class FakeSource:
     source = "fake:"
 
-    async def fetch(self):
+    async def fetch(self) -> list[Event]:
         return [Event(source="fake:1", title="t1", url="https://e/1", summary="s")]
 
 
@@ -19,14 +19,14 @@ class FakeTransport:
         self.batch_cfg = {}
         self.sent = 0
 
-    async def send(self, chunk, title=None, template_text=None) -> None:
+    async def send(self, chunk: list, title: str | None = None, template_text: str | None = None) -> None:
         self.sent += 1
 
     async def aclose(self) -> None:
         pass
 
 
-def _write_cfg(tmp_path: Path):
+def _write_cfg(tmp_path: Path) -> str:
     cfg = tmp_path / "config.yaml"
     cfg.write_text(
         "schema_version: 1\n"
@@ -42,7 +42,7 @@ def _write_cfg(tmp_path: Path):
     return str(cfg)
 
 
-def _deliveries_ok(db_path):
+def _deliveries_ok(db_path: str) -> int:
     con = sqlite3.connect(db_path)
     try:
         return con.execute(
@@ -52,8 +52,8 @@ def _deliveries_ok(db_path):
         con.close()
 
 
-def _run(cfg, dry, monkeypatch: pytest.MonkeyPatch) -> None:
-    async def fake_sources(_cfg):
+def _run(cfg: str, dry: bool, monkeypatch: pytest.MonkeyPatch) -> None:
+    async def fake_sources(_cfg: dict) -> list:
         return [FakeSource()]
 
     monkeypatch.setattr(main, "build_sources", fake_sources)

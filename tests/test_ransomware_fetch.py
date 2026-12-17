@@ -10,7 +10,7 @@ from cassandra_cti.models import Event
 from cassandra_cti.sources.ransomware_live import RansomwareLive
 
 
-def _live(**kw):
+def _live(**kw) -> RansomwareLive:
     params = dict(lookback_days=0)
     params.update(kw)
     return RansomwareLive(**params)
@@ -25,11 +25,11 @@ def test_fetch_pro_error_falls_back_to_v2() -> None:
         calls.append("pro")
         raise RuntimeError("pro down")
 
-    async def v2():
+    async def v2() -> list[Event]:
         calls.append("v2")
         return v2_events
 
-    async def posts():
+    async def posts() -> list[Event]:
         calls.append("posts")
         return []
 
@@ -46,15 +46,15 @@ def test_fetch_pro_empty_falls_through_to_v2() -> None:
     v2_events = [Event(source="ransomware.live", title="from v2")]
     calls = []
 
-    async def pro():
+    async def pro() -> list[Event]:
         calls.append("pro")
         return []
 
-    async def v2():
+    async def v2() -> list[Event]:
         calls.append("v2")
         return v2_events
 
-    async def posts():
+    async def posts() -> list[Event]:
         calls.append("posts")
         return []
 

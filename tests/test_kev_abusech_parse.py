@@ -1,6 +1,6 @@
 """Offline parsing tests for the two newest sources (CISA KEV + abuse.ch feeds).
-These were under-covered: registration was tested but not that raw feed payloads
-turn into the right events. Feed I/O is stubbed (no network)."""
+Registration was already covered; these check that raw feed payloads turn into
+the right events. Feed I/O is stubbed (no network)."""
 import asyncio
 import json
 from datetime import datetime, timedelta, timezone
@@ -9,14 +9,14 @@ from cassandra_cti.sources.cisa_kev import CisaKev
 from cassandra_cti.sources.abusech import AbuseCh
 
 
-def _days_ago(n):
+def _days_ago(n: int) -> str:
     return (datetime.now(timezone.utc) - timedelta(days=n)).strftime("%Y-%m-%d")
 
 
 # --------------------------------------------------------------------------- #
 # CISA KEV
 # --------------------------------------------------------------------------- #
-def _kev_json():
+def _kev_json() -> bytes:
     return json.dumps({"vulnerabilities": [
         {"cveID": "CVE-2026-1", "vendorProject": "Acme", "product": "VPN",
          "vulnerabilityName": "RCE", "shortDescription": "Actively exploited RCE.",
@@ -29,10 +29,10 @@ def _kev_json():
     ]}).encode()
 
 
-def _kev(**kw):
+def _kev(**kw) -> CisaKev:
     src = CisaKev(**kw)
 
-    async def fake_dl():
+    async def fake_dl() -> bytes:
         return _kev_json()
     src._download = fake_dl
     return src
@@ -61,10 +61,10 @@ def test_cisa_kev_max_items_caps() -> None:
 # --------------------------------------------------------------------------- #
 # abuse.ch feeds
 # --------------------------------------------------------------------------- #
-def _abusech(payload, **kw):
+def _abusech(payload: bytes, **kw) -> AbuseCh:
     src = AbuseCh(**kw)
 
-    async def fake_get(url, **kwargs):
+    async def fake_get(url: str, **kwargs) -> bytes:
         return payload
     src._get = fake_get
     return src
@@ -130,7 +130,7 @@ def test_abusech_fetch_interleaves_feeds() -> None:
 
     src = AbuseCh(api_key="K", feeds=["feodo", "threatfox"])
 
-    async def fake_get(url, **kw):
+    async def fake_get(url: str, **kw) -> bytes:
         return json.dumps(tfox).encode() if "threatfox" in url else json.dumps(feodo).encode()
     src._get = fake_get
     feeds = {e.raw["feed"] for e in asyncio.run(src.fetch())}

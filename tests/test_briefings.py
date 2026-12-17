@@ -12,11 +12,11 @@ from pathlib import Path
 
 
 class FakeLLM:
-    def __init__(self, text="PRIORITISED BRIEF") -> None:
+    def __init__(self, text: str = "PRIORITISED BRIEF") -> None:
         self.text = text
         self.calls = 0
 
-    async def complete(self, prompt, system=None):
+    async def complete(self, prompt: str, system: str | None = None) -> str:
         self.calls += 1
         self.last_prompt = prompt
         self.last_system = system
@@ -27,14 +27,14 @@ class Rec:
     def __init__(self) -> None:
         self.sent = []
 
-    async def send(self, chunk, title=None, template_text=None) -> None:
+    async def send(self, chunk: list, title: str | None = None, template_text: str | None = None) -> None:
         self.sent.append({"chunk": list(chunk), "title": title, "template_text": template_text})
 
     async def aclose(self) -> None:
         pass
 
 
-def _store(tmp_path: Path, sources):
+def _store(tmp_path: Path, sources: list[str]) -> Store:
     st = Store(str(tmp_path / "b.db"))
     for i, src in enumerate(sources):
         url = f"https://x/{src}/{i}"
@@ -44,7 +44,7 @@ def _store(tmp_path: Path, sources):
     return st
 
 
-def _brief(**kw):
+def _brief(**kw) -> BriefingDef:
     kw.setdefault("name", "vuln-brief")
     kw.setdefault("transports", ["d1"])
     kw.setdefault("include_sources", ["cisa.kev"])
@@ -52,7 +52,7 @@ def _brief(**kw):
 
 
 class _S:
-    def __init__(self, briefings, llm=None) -> None:
+    def __init__(self, briefings: list, llm: dict | None = None) -> None:
         self.briefings = briefings
         self.llm = llm or {}
 
@@ -241,7 +241,7 @@ def test_llm_failure_skips_briefing_without_crashing(tmp_path: Path) -> None:
     st = _store(tmp_path, ["cisa.kev"])
 
     class FailLLM:
-        async def complete(self, prompt, system=None) -> None:
+        async def complete(self, prompt: str, system: str | None = None) -> None:
             raise LLMError("ollama unreachable or too slow (TimeoutError)")
 
     rec = Rec()
