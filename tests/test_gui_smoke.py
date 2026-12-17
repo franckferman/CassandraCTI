@@ -54,13 +54,13 @@ connectors:
 
 
 @pytest.fixture(scope="module")
-def qapp():
+def qapp() -> QApplication:
     # QApplication is a per-process singleton; reuse one if a prior test made it.
     return QApplication.instance() or QApplication([])
 
 
 @pytest.fixture
-def workspace(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+def workspace(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     # Point the GUI's config resolution and its QSettings at a throwaway dir, so
     # the test never reads or writes the developer's real ~/.config.
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
@@ -71,7 +71,7 @@ def workspace(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     return cfg_dir
 
 
-def test_mainwindow_builds_and_walks_every_page(qapp, workspace) -> None:
+def test_mainwindow_builds_and_walks_every_page(qapp: QApplication, workspace: Path) -> None:
     guiapp.apply_theme("dark")
     win = guiapp.MainWindow()
     try:
@@ -103,13 +103,13 @@ def test_mainwindow_builds_and_walks_every_page(qapp, workspace) -> None:
 
 
 @pytest.mark.parametrize("mode", ["dark", "light"])
-def test_apply_theme_both_modes(qapp, mode) -> None:
+def test_apply_theme_both_modes(qapp: QApplication, mode: str) -> None:
     # Applying either stylesheet must not raise and must set a non-empty sheet.
     guiapp.apply_theme(mode)
     assert qapp.styleSheet()
 
 
-def test_add_connector_form_builds_without_path_fields(qapp, workspace) -> None:
+def test_add_connector_form_builds_without_path_fields(qapp: QApplication, workspace: Path) -> None:
     win = guiapp.MainWindow()
     try:
         dlg = guiapp.FormDialog(forms.FORMS["add-connector"], "Add connector", win)

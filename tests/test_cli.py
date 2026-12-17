@@ -23,19 +23,19 @@ runner = CliRunner()
 
 
 @pytest.fixture(autouse=True)
-def _fake_default_dir(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
+def _fake_default_dir(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
     """Never let a command resolve paths inside the real default_dir()."""
     appdir = tmp_path / "appdir"
     monkeypatch.setattr("cassandra_cti.cli.default_dir", lambda: appdir)
     return appdir
 
 
-def _read_yaml(path):
+def _read_yaml(path: Path) -> dict:
     with open(path, "r", encoding="utf-8") as f:
         return yaml.safe_load(f) or {}
 
 
-def _write_yaml(path, data) -> None:
+def _write_yaml(path: Path, data: dict) -> None:
     with open(path, "w", encoding="utf-8") as f:
         yaml.safe_dump(data, f)
 
@@ -453,7 +453,7 @@ def test_doctor_config_ok(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize("api_key", ["${CTI_TEST_MISSING}", ""])
-def test_doctor_config_warns_on_pro_feed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, api_key) -> None:
+def test_doctor_config_warns_on_pro_feed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, api_key: str) -> None:
     monkeypatch.delenv("CTI_TEST_MISSING", raising=False)
     cfg = tmp_path / "config.yaml"
     cx = tmp_path / "connectors.yaml"
@@ -558,7 +558,7 @@ def test_backfill_sends_in_chunks_and_marks_delivery(tmp_path: Path, monkeypatch
             self.chunks = []
             self.closed = False
 
-        async def send(self, chunk, title=None, template_text=None) -> None:
+        async def send(self, chunk: list, title: str | None = None, template_text: str | None = None) -> None:
             self.chunks.append(list(chunk))
 
         async def aclose(self) -> None:
@@ -581,12 +581,12 @@ def test_backfill_sends_in_chunks_and_marks_delivery(tmp_path: Path, monkeypatch
 # channel-add: one command for what used to be four files
 # --------------------------------------------------------------------------
 
-def _yaml(p):
+def _yaml(p: Path) -> dict:
     with open(p, encoding="utf-8") as f:
         return yaml.safe_load(f)
 
 
-def _blank(tmp_path: Path):
+def _blank(tmp_path: Path) -> tuple[Path, Path]:
     cfg = tmp_path / "config.yaml"
     cx = tmp_path / "connectors.yaml"
     cfg.write_text("schema_version: 1\nsources: {}\nroutes: []\nstore:\n  sqlite_path: \"t.db\"\n")
@@ -669,7 +669,7 @@ def test_channel_add_no_route_builds_a_briefing_only_channel(tmp_path: Path) -> 
 # doctor feeds: broken and quiet are not the same verdict
 # --------------------------------------------------------------------------
 
-def _cfg_feeds(tmp_path: Path, feeds):
+def _cfg_feeds(tmp_path: Path, feeds: list[tuple[str, str]]) -> tuple[Path, Path]:
     cfg = tmp_path / "config.yaml"
     cx = tmp_path / "connectors.yaml"
     rows = "\n".join(f'      - {{ name: "{n}", url: "https://e/{n}", tags: ["{t}"] }}' for n, t in feeds)
@@ -680,7 +680,8 @@ def _cfg_feeds(tmp_path: Path, feeds):
 
 def test_doctor_feeds_separates_broken_from_quiet(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """A feed that will not fetch fails the command. A research blog that last
-    posted five weeks ago is a note: failing on it would make this useless in CI."""
+    posted five weeks ago is only a note; failing on it would make this useless
+    in CI."""
     from datetime import datetime, timedelta, timezone
     from cassandra_cti.models import Event
     from cassandra_cti.sources.rss import RSS
@@ -694,7 +695,7 @@ def test_doctor_feeds_separates_broken_from_quiet(tmp_path: Path, monkeypatch: p
         "hollow": [],
     }
 
-    async def _fake(self):
+    async def _fake(self) -> list:
         r = answers[self.name]
         if isinstance(r, Exception):
             raise r
@@ -720,7 +721,7 @@ def test_doctor_feeds_passes_when_only_quiet(tmp_path: Path, monkeypatch: pytest
     from cassandra_cti.models import Event
     from cassandra_cti.sources.rss import RSS
 
-    async def _fake(self):
+    async def _fake(self) -> list:
         return [Event(source="rss:q", title="t", url="https://e/1",
                       published_at=datetime.now(timezone.utc) - timedelta(days=90))]
 
@@ -740,7 +741,7 @@ def test_gui_launches_gui_module_in_subprocess(monkeypatch: pytest.MonkeyPatch) 
     # never import Qt into the CLI process; capture the argv it would run.
     seen = {}
 
-    def fake_call(argv):
+    def fake_call(argv: list) -> int:
         seen["argv"] = argv
         return 0
 
