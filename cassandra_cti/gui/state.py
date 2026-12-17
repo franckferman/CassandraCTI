@@ -1,13 +1,12 @@
 # CassandraCTI - Modular Cyber Threat Intelligence Aggregator
 # Copyright (C) 2025 Franck Ferman
 # gui/state.py
-#
-# A read-only snapshot of the workspace, parsed straight from config.yaml and
-# connectors.yaml. The files are the contract, the CLI is the only writer. It
-# avoids the core pipeline, with one exception, the shared inventory model
-# (cassandra_cti.inventory), reused to read the inventory block so the GUI table
-# never drifts from the CLI and the web. That module is pure (stdlib at import
-# time), so this stays testable without a display.
+"""A read-only snapshot of the workspace, parsed straight from config.yaml and
+connectors.yaml. The files are the contract, the CLI is the only writer. It
+avoids the core pipeline, with one exception, the shared inventory model
+(cassandra_cti.inventory), reused to read the inventory block so the GUI table
+never drifts from the CLI and the web. That module is pure (stdlib at import
+time), so this stays testable without a display."""
 from __future__ import annotations
 
 import os
@@ -38,6 +37,8 @@ SOURCE_LABELS = {
 
 @dataclass(frozen=True)
 class SourceItem:
+    """One configured data source, with its enabled state and a detail line."""
+
     key: str
     label: str
     enabled: bool
@@ -47,6 +48,8 @@ class SourceItem:
 
 @dataclass(frozen=True)
 class RouteItem:
+    """One route, with its transports and a human selector summary."""
+
     name: str
     transports: tuple = ()
     selector: str = ""
@@ -54,6 +57,8 @@ class RouteItem:
 
 @dataclass(frozen=True)
 class BriefingItem:
+    """One periodic briefing, with its schedule and selector summary."""
+
     name: str
     schedule: str
     transports: tuple = ()
@@ -62,12 +67,16 @@ class BriefingItem:
 
 @dataclass(frozen=True)
 class ConnectorItem:
+    """One delivery connector, by id and type."""
+
     id: str
     type: str
 
 
 @dataclass(frozen=True)
 class InventoryEntry:
+    """One inventory item, with its enabled state and aliases."""
+
     name: str
     enabled: bool
     aliases: tuple = ()
@@ -75,6 +84,8 @@ class InventoryEntry:
 
 @dataclass(frozen=True)
 class LLMSettings:
+    """The LLM configuration block as the GUI reads and writes it."""
+
     enabled: bool = False
     provider: str = "auto"
     model: str = ""
@@ -85,6 +96,8 @@ class LLMSettings:
 
 @dataclass
 class Workspace:
+    """A parsed snapshot of config.yaml and connectors.yaml for the GUI."""
+
     config_path: Path
     connectors_path: Path
     config_exists: bool
@@ -105,11 +118,13 @@ class Workspace:
 
     @property
     def enabled_sources(self) -> int:
+        """Count of sources that are enabled."""
         return sum(1 for s in self.sources if s.enabled)
 
 
 def default_config_dir() -> Path:
-    # Mirrors the CLI's default_dir(): the per-user config location. Replicated
+    """The per-user config directory, matching the CLI's own default."""
+    # Mirrors the CLI's default_dir(), the per-user config location. Replicated
     # here (a path, not pipeline logic) so the GUI never imports the core.
     if sys.platform == "win32":
         base = os.environ.get("APPDATA", str(Path.home() / "AppData" / "Roaming"))
@@ -170,8 +185,8 @@ def _selector_text(entry: dict) -> str:
 def load_workspace(config_path: Optional[Path] = None,
                    connectors_path: Optional[Path] = None) -> Workspace:
     """Read config.yaml and connectors.yaml into a Workspace snapshot. Missing
-    or malformed files are not an error: the matching lists come back empty and
-    the *_exists flags say what is on disk."""
+    or malformed files are not an error, and the matching lists come back empty
+    while the *_exists flags say what is on disk."""
     base = default_config_dir()
     cfg_path = Path(config_path) if config_path else base / "config.yaml"
     cx_path = Path(connectors_path) if connectors_path else base / "connectors.yaml"
@@ -214,8 +229,8 @@ def load_workspace(config_path: Optional[Path] = None,
         conn = conn or {}
         ws.connectors.append(ConnectorItem(str(conn.get("id", "")), str(conn.get("type", ""))))
 
-    # Inventory: interpreted by the shared core so the GUI sees exactly what the
-    # CLI and the web dashboard see (same dedup, same string/mapping handling).
+    # The inventory is interpreted by the shared core so the GUI sees exactly
+    # what the CLI and the web dashboard see (same dedup, same string handling).
     inv = inv_normalize(cfg.get("inventory"))
     ws.inventory_enabled = inv["enabled"]
     ws.inventory_mode = inv["match_mode"]

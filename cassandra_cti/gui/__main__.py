@@ -1,8 +1,7 @@
 # CassandraCTI - Modular Cyber Threat Intelligence Aggregator
 # Copyright (C) 2025 Franck Ferman
 # gui/__main__.py
-#
-# Lets `python -m cassandra_cti.gui` launch the window.
+"""Entry point so `python -m cassandra_cti.gui` launches the window."""
 import sys
 
 from .app import main

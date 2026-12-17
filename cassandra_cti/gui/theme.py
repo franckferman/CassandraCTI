@@ -1,12 +1,11 @@
 # CassandraCTI - Modular Cyber Threat Intelligence Aggregator
 # Copyright (C) 2025 Franck Ferman
 # gui/theme.py
-#
-# The visual identity, lifted from the docs site so the desktop app and the
-# landing page read as one product: amber accent, cyan and green for state,
-# monospace for anything machine-written. Two palettes, dark and light; the app
-# picks one (or follows the OS). Pure data and strings, no Qt import, so it is
-# testable without a display.
+"""The visual identity, lifted from the docs site so the desktop app and the
+landing page read as one product. Amber accent, cyan and green for state,
+monospace for anything machine-written. Two palettes, dark and light, and the
+app picks one or follows the OS. Pure data and strings, no Qt import, so it is
+testable without a display."""
 from __future__ import annotations
 
 # Shared fonts. Space Mono / Space Grotesk are the site fonts; the rest are the
@@ -35,7 +34,7 @@ _DARK = {
     "console_fg": "#e8e6df",
 }
 
-# Light palette: the same identity, legible on white. The amber is darkened so
+# Light palette, the same identity, legible on white. The amber is darkened so
 # it keeps contrast as text on a light panel.
 _LIGHT = {
     "bg": "#f6f6f3",

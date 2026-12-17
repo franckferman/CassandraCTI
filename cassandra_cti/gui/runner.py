@@ -1,9 +1,8 @@
 # CassandraCTI - Modular Cyber Threat Intelligence Aggregator
 # Copyright (C) 2025 Franck Ferman
 # gui/runner.py
-#
-# Subprocess bridge to the cassandra CLI. Pure stdlib: no Qt, no core import.
-# Testable without a display and without PySide6.
+"""Subprocess bridge to the cassandra CLI. Pure stdlib, with no Qt and no core
+import, so it is testable without a display and without PySide6."""
 from __future__ import annotations
 
 import shutil
@@ -26,6 +25,8 @@ RC_NOT_FOUND = 127
 
 @dataclass
 class RunResult:
+    """Outcome of one CLI invocation: return code, output, and files written."""
+
     returncode: int
     stdout: str
     stderr: str
@@ -34,17 +35,19 @@ class RunResult:
 
     @property
     def ok(self) -> bool:
+        """True when the CLI exited with return code zero."""
         return self.returncode == 0
 
 
 def resolve_cli_bin() -> list[str]:
-    # Frozen bundle (PyInstaller): there is no sibling "cassandra" script and
+    """Return the argv prefix that invokes the CLI (frozen, sibling, or module)."""
+    # In a frozen bundle (PyInstaller) there is no sibling "cassandra" script and
     # no "python -m" to fall back on, so re-invoke this very executable in CLI
     # mode via the sentinel that frozen_entry.py recognises.
     if getattr(sys, "frozen", False):
         return [sys.executable, FROZEN_CLI_ARG]
-    # Order matters. Never trust the parent PATH alone: a GUI launched from a
-    # .desktop file or without an active venv would get rc=127. The module
+    # Order matters. Never trust the parent PATH alone, because a GUI launched
+    # from a .desktop file or without an active venv would get rc=127. The module
     # fallback always works as long as the package is importable.
     sibling = Path(sys.executable).resolve().with_name(BIN)
     if sibling.exists():
@@ -62,6 +65,7 @@ def build_cmd(
     flags: Optional[list] = None,
     prefix: Optional[list] = None,
 ) -> list[str]:
+    """Assemble the argv for a CLI subcommand from positionals, options, flags."""
     # prefix overrides the resolved binary (handy for tests). options with a
     # None or empty value are skipped. flags are appended verbatim.
     cmd = list(prefix) if prefix is not None else resolve_cli_bin()
@@ -88,6 +92,7 @@ def run_cli(
     timeout: float = 30,
     out_dir: Optional[str] = None,
 ) -> RunResult:
+    """Run a CLI subcommand, capturing output and any files it writes."""
     # out_dir, when given, is scanned for files created by the run and listed in
     # output_paths. The CLI is not forced to write there (its subcommands have
     # no generic --out); callers that know a command writes files point it here.

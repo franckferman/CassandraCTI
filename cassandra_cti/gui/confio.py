@@ -1,11 +1,10 @@
 # CassandraCTI - Modular Cyber Threat Intelligence Aggregator
 # Copyright (C) 2025 Franck Ferman
 # gui/confio.py
-#
-# The narrow set of config writes the GUI does directly on the YAML files, for
-# settings the CLI has no verb for (the LLM layer) and for the raw-text editor.
-# Everything else still goes through the CLI. Writes use ruamel round-trip so a
-# hand-written config keeps its comments and layout. No Qt here either.
+"""The narrow set of config writes the GUI does directly on the YAML files, for
+settings the CLI has no verb for (the LLM layer) and for the raw-text editor.
+Everything else still goes through the CLI. Writes use a ruamel round-trip so a
+hand-written config keeps its comments and layout. No Qt here either."""
 from __future__ import annotations
 
 import os
@@ -16,6 +15,7 @@ from .state import LLMSettings
 
 
 def read_text(path: Path) -> str:
+    """Read a file as UTF-8 text, or empty string when it cannot be read."""
     try:
         return Path(path).read_text(encoding="utf-8")
     except OSError:
@@ -23,6 +23,7 @@ def read_text(path: Path) -> str:
 
 
 def write_text(path: Path, text: str) -> None:
+    """Write text atomically through a temp file in the same directory."""
     # Write through a temp file in the same directory, then replace, so a failed
     # write never leaves a half-truncated config behind.
     path = Path(path)

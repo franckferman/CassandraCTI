@@ -1,10 +1,9 @@
 # CassandraCTI - Modular Cyber Threat Intelligence Aggregator
 # Copyright (C) 2025 Franck Ferman
 # gui/forms.py
-#
-# Pure data: the form schema the app renders. No Qt. Adding a CLI flag means
-# adding a Field here; app.py builds the widget from `kind`. Flags mirror the
-# real `cassandra <subcmd> --help`.
+"""The form schema the app renders, as pure data with no Qt. Adding a CLI flag
+means adding a Field here, and app.py builds the widget from `kind`. Flags
+mirror the real `cassandra <subcmd> --help`."""
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -12,6 +11,8 @@ from dataclasses import dataclass
 
 @dataclass(frozen=True)
 class Field:
+    """One CLI option or positional, rendered as a widget by `kind`."""
+
     kind: str                    # 'line' | 'text' | 'spin' | 'combo' | 'check'
     name: str                    # CLI option name without '--'; '' for positional
     label: str
@@ -23,14 +24,16 @@ class Field:
 
 @dataclass(frozen=True)
 class Form:
+    """One CLI subcommand and its positional and option fields."""
+
     subcmd: str
     description: str
     positional: tuple = ()
     options: tuple = ()
 
 
-# Path options are per-form, not global: this CLI has no flag every subcommand
-# accepts (add-connector takes --connectors but not --config, and so on), so a
+# Path options are per-form, not global, because this CLI has no flag every
+# subcommand accepts (add-connector takes --connectors but not --config), so a
 # shared group would emit flags some subcommands reject.
 _CONFIG = Field("line", "config", "config path", help="path to config.yaml")
 _CONNECTORS = Field("line", "connectors", "connectors path", help="path to connectors.yaml")
@@ -184,4 +187,5 @@ FORMS: dict = {
 
 
 def subcommands() -> list:
+    """Return the CLI subcommand names the GUI offers, in schema order."""
     return list(FORMS.keys())
