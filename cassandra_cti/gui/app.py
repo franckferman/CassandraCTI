@@ -1,17 +1,19 @@
 # CassandraCTI - Modular Cyber Threat Intelligence Aggregator
 # Copyright (C) 2025 Franck Ferman
 # gui/app.py
-#
-# The desktop app: a themed, task-oriented front end over the cassandra CLI. It
-# shows what is configured (read from config.yaml / connectors.yaml via
-# state.py), edits it through the CLI's own verbs, streams a live run, and lets
-# you edit the config files and the LLM layer. It never imports the core: every
-# action is a CLI call (runner.py) or a direct edit of the config files
-# (confio.py). Qt is an optional extra; importing this module without it is safe.
+"""The desktop app, a themed task-oriented front end over the cassandra CLI.
+
+It shows what is configured (read from config.yaml and connectors.yaml via
+state.py), edits it through the CLI's own verbs, streams a live run, and lets
+you edit the config files and the LLM layer. It never imports the core, so
+every action is a CLI call (runner.py) or a direct edit of the config files
+(confio.py). Qt is an optional extra, and importing this module without it is
+safe."""
 from __future__ import annotations
 
 import sys
 from pathlib import Path
+from typing import Any, Callable
 
 from . import confio, forms, runner, state, theme
 
@@ -32,7 +34,7 @@ except ImportError:
 
 _INSTALL_HINT = "PySide6 is not installed. Install the GUI extra with:\n    pip install 'CassandraCTI[gui]'\n"
 
-# Which path flags each subcommand accepts: (accepts --config, --connectors).
+# Which path flags each subcommand accepts, as (accepts --config, --connectors).
 # The window injects the workspace paths so no form ever asks for them.
 PATH_FLAGS = {
     "init": (True, True),
@@ -82,6 +84,7 @@ if _HAVE_QT:
         return "dark"
 
     def apply_theme(pref: str) -> None:
+        """Apply the resolved theme stylesheet to the running application."""
         app = QApplication.instance()
         if app is not None:
             app.setStyleSheet(theme.stylesheet(_resolve_mode(pref)))
@@ -97,7 +100,7 @@ if _HAVE_QT:
             lab.setObjectName(obj)
         return lab
 
-    def _widget_for(fld: forms.Field):
+    def _widget_for(fld: forms.Field) -> tuple:
         # One widget per field kind. Returns (widget, getter) where getter()
         # yields the current value as a plain python object.
         if fld.kind == "line":
@@ -128,9 +131,14 @@ if _HAVE_QT:
         raise ValueError(f"unknown field kind: {fld.kind}")
 
     class FormDialog(QDialog):
-        # A modal form for one CLI verb, built from forms.FORMS. The config and
-        # connectors path fields are dropped: the window injects them.
-        def __init__(self, form: forms.Form, title: str, parent=None):
+        """A modal form for one CLI verb, built from forms.FORMS.
+
+        The config and connectors path fields are dropped because the window
+        injects them.
+        """
+
+        def __init__(self, form: forms.Form, title: str,
+                     parent: QWidget | None = None) -> None:
             super().__init__(parent)
             self.setWindowTitle(title)
             self.setMinimumWidth(460)
@@ -156,7 +164,8 @@ if _HAVE_QT:
             buttons.rejected.connect(self.reject)
             root.addWidget(buttons)
 
-        def collect(self):
+        def collect(self) -> tuple:
+            """Gather the fields as (positional, options, flags) for the CLI."""
             positional, options, flags = [], {}, []
             for fld, getter in self._fields:
                 value = getter()
@@ -170,8 +179,9 @@ if _HAVE_QT:
             return positional, options, flags
 
     class Page(QWidget):
-        # Base page: a title, a hint, and a refresh() the window calls on show.
-        def __init__(self, win, title: str, hint: str):
+        """Base page with a title, a hint, and a refresh() the window calls."""
+
+        def __init__(self, win: "MainWindow", title: str, hint: str) -> None:
             super().__init__()
             self.win = win
             self.root = QVBoxLayout(self)
@@ -180,11 +190,14 @@ if _HAVE_QT:
             self.root.addWidget(_label(title, "pageTitle"))
             self.root.addWidget(_label(hint, "pageHint"))
 
-        def refresh(self):
+        def refresh(self) -> None:
+            """Repopulate the page from the window state (subclasses override)."""
             pass
 
     class StatCard(QFrame):
-        def __init__(self, label: str):
+        """A single headline number with a caption."""
+
+        def __init__(self, label: str) -> None:
             super().__init__()
             self.setObjectName("card")
             self.setFrameShape(QFrame.NoFrame)
@@ -195,7 +208,9 @@ if _HAVE_QT:
             lay.addWidget(_label(label, "statLabel"))
 
     class DashboardPage(Page):
-        def __init__(self, win):
+        """The workspace at a glance, with stat cards and quick actions."""
+
+        def __init__(self, win: "MainWindow") -> None:
             super().__init__(win, "Dashboard", "The workspace at a glance.")
             grid = QGridLayout()
             grid.setSpacing(12)
@@ -224,11 +239,11 @@ if _HAVE_QT:
             self.root.addLayout(actions)
             self.root.addStretch(1)
 
-        def _run(self, loop: bool):
+        def _run(self, loop: bool) -> None:
             self.win.goto("Run")
             self.win.pages["Run"].start(loop)
 
-        def _health(self):
+        def _health(self) -> None:
             result = self.win.run_cli("doctor", ["config"], timeout=30)
             text = (result.stdout or "") + ("\n" + result.stderr if result.stderr else "")
             box = QMessageBox(self)
@@ -236,7 +251,8 @@ if _HAVE_QT:
             box.setText(text.strip() or f"rc={result.returncode}")
             box.exec()
 
-        def refresh(self):
+        def refresh(self) -> None:
+            """Update the stat cards and the health line from the workspace."""
             ws = self.win.ws
             self.cards["sources"].value.setText(f"{ws.enabled_sources}/{len(ws.sources)}")
             self.cards["connectors"].value.setText(str(len(ws.connectors)))
@@ -251,11 +267,16 @@ if _HAVE_QT:
             self.health.setStyleSheet(self.win.styleSheet())
 
     class TablePage(Page):
-        # A state-driven list: a table, plus Add / Remove / extra action buttons.
-        # loader(ws) -> list of (cells, key). add_form is a forms key (or None).
-        # remover(key) -> (subcmd, positional, options) to run, or None.
-        def __init__(self, win, title, hint, columns, loader,
-                     add_form=None, remover=None, extras=None):
+        """A state-driven list with a table and Add/Remove/extra buttons.
+
+        loader(ws) returns a list of (cells, key), add_form is a forms key or
+        None, and remover(key) returns (subcmd, positional, options) or None.
+        """
+
+        def __init__(self, win: "MainWindow", title: str, hint: str,
+                     columns: list, loader: Callable,
+                     add_form: str | None = None, remover: Callable | None = None,
+                     extras: list | None = None) -> None:
             super().__init__(win, title, hint)
             self.columns = columns
             self.loader = loader
@@ -292,13 +313,13 @@ if _HAVE_QT:
             bar.addStretch(1)
             self.root.addLayout(bar)
 
-        def _selected_key(self):
+        def _selected_key(self) -> Any:
             row = self.table.currentRow()
             if row < 0 or row >= len(self._keys):
                 return None
             return self._keys[row]
 
-        def _add(self):
+        def _add(self) -> None:
             dlg = FormDialog(forms.FORMS[self.add_form], f"Add: {self.add_form}", self)
             if dlg.exec() != QDialog.Accepted:
                 return
@@ -307,7 +328,7 @@ if _HAVE_QT:
             self.win.report(result, f"Added via {self.add_form}")
             self.win.reload()
 
-        def _remove(self):
+        def _remove(self) -> None:
             key = self._selected_key()
             if key is None:
                 return
@@ -322,11 +343,12 @@ if _HAVE_QT:
             self.win.report(result, f"Removed {key}")
             self.win.reload()
 
-        def _extra(self, handler):
+        def _extra(self, handler: Callable) -> None:
             key = self._selected_key()
             handler(key)
 
-        def refresh(self):
+        def refresh(self) -> None:
+            """Reload the table rows from the workspace via the loader."""
             rows = self.loader(self.win.ws)
             self._keys = [key for _, key in rows]
             self.table.setRowCount(len(rows))
@@ -335,7 +357,9 @@ if _HAVE_QT:
                     self.table.setItem(r, c, QTableWidgetItem(str(text)))
 
     class RunPage(Page):
-        def __init__(self, win):
+        """Run the pipeline once or on a loop, streaming output live."""
+
+        def __init__(self, win: "MainWindow") -> None:
             super().__init__(win, "Run", "Run the pipeline once, or loop and watch it live.")
             opts = QHBoxLayout()
             self.loop = QCheckBox("loop")
@@ -385,7 +409,8 @@ if _HAVE_QT:
 
             self.proc = None
 
-        def start(self, loop: bool):
+        def start(self, loop: bool) -> None:
+            """Launch `cassandra run` as a QProcess and stream its output."""
             if self.proc is not None:
                 return
             cli = runner.resolve_cli_bin()
@@ -411,17 +436,18 @@ if _HAVE_QT:
             self.stop_btn.setEnabled(True)
             self.win.statusBar().showMessage("running...")
 
-        def stop(self):
+        def stop(self) -> None:
+            """Kill the running process, if any."""
             if self.proc is not None:
                 self.proc.kill()
 
-        def _read(self):
+        def _read(self) -> None:
             data = bytes(self.proc.readAllStandardOutput()).decode("utf-8", "replace")
             self.console.moveCursor(self.console.textCursor().End)
             self.console.insertPlainText(data)
             self.console.ensureCursorVisible()
 
-        def _finished(self, code, _status):
+        def _finished(self, code: int, _status: Any) -> None:
             self.console.appendPlainText(f"\n[exit {code}]")
             self.proc = None
             self.start_btn.setEnabled(True)
@@ -429,7 +455,9 @@ if _HAVE_QT:
             self.win.statusBar().showMessage(f"run finished (exit {code})")
 
     class ConfigPage(Page):
-        def __init__(self, win):
+        """Edit config.yaml and connectors.yaml as raw text, keeping comments."""
+
+        def __init__(self, win: "MainWindow") -> None:
             super().__init__(win, "Config files", "Edit config.yaml and connectors.yaml directly. Comments are kept.")
             self.tabs = QTabWidget()
             self.cfg_edit = QPlainTextEdit()
@@ -455,18 +483,19 @@ if _HAVE_QT:
             self.root.addLayout(bar)
             self._loaded = False
 
-        def load_files(self):
+        def load_files(self) -> None:
+            """Load both config files into their editors from disk."""
             self.cfg_edit.setPlainText(confio.read_text(self.win.cfg_path))
             self.cx_edit.setPlainText(confio.read_text(self.win.cx_path))
             self._loaded = True
 
-        def _save(self):
+        def _save(self) -> None:
             confio.write_text(self.win.cfg_path, self.cfg_edit.toPlainText())
             confio.write_text(self.win.cx_path, self.cx_edit.toPlainText())
             self.win.reload()
             self.win.statusBar().showMessage("config files saved")
 
-        def _validate(self):
+        def _validate(self) -> None:
             result = self.win.run_cli("doctor", ["config"], timeout=30)
             text = (result.stdout or "") + ("\n" + result.stderr if result.stderr else "")
             box = QMessageBox(self)
@@ -474,14 +503,17 @@ if _HAVE_QT:
             box.setText(text.strip() or f"rc={result.returncode}")
             box.exec()
 
-        def refresh(self):
+        def refresh(self) -> None:
+            """Load the files once, then leave edits alone across tab switches."""
             # Load once, then leave edits alone so switching tabs never discards
             # unsaved work. Reload is explicit.
             if not self._loaded:
                 self.load_files()
 
     class SettingsPage(Page):
-        def __init__(self, win):
+        """Appearance, workspace paths, and the LLM layer."""
+
+        def __init__(self, win: "MainWindow") -> None:
             super().__init__(win, "Settings", "Appearance, the workspace location, and the LLM layer.")
 
             self.root.addWidget(_label("Appearance", "sectionLabel"))
@@ -541,16 +573,16 @@ if _HAVE_QT:
             lay.addWidget(browse)
             return row
 
-        def _browse(self, edit: QLineEdit):
+        def _browse(self, edit: QLineEdit) -> None:
             path, _ = QFileDialog.getOpenFileName(self, "Select file", "", "YAML (*.yaml *.yml);;All files (*)")
             if path:
                 edit.setText(path)
 
-        def _apply_paths(self):
+        def _apply_paths(self) -> None:
             self.win.set_paths(self.cfg_path.text().strip(), self.cx_path.text().strip())
             self.win.pages["Config files"].load_files()
 
-        def _save_llm(self):
+        def _save_llm(self) -> None:
             llm = state.LLMSettings(
                 enabled=self.enabled.isChecked(),
                 provider=self.provider.currentText(),
@@ -567,11 +599,12 @@ if _HAVE_QT:
             self.win.reload()
             self.win.statusBar().showMessage("LLM settings saved to config.yaml")
 
-        def _theme_changed(self, idx):
+        def _theme_changed(self, idx: int) -> None:
             if 0 <= idx < len(THEME_CHOICES):
                 self.win.set_theme(THEME_CHOICES[idx][1])
 
-        def refresh(self):
+        def refresh(self) -> None:
+            """Reflect the current theme, paths and LLM settings in the widgets."""
             ws = self.win.ws
             values = [value for _, value in THEME_CHOICES]
             index = values.index(self.win.theme_pref) if self.win.theme_pref in values else 0
@@ -587,7 +620,7 @@ if _HAVE_QT:
             self.ollama_model.setText(ws.llm.ollama_model)
             self.max_tokens.setValue(ws.llm.max_tokens)
 
-    def _source_rows(ws):
+    def _source_rows(ws: state.Workspace) -> list:
         rows = []
         for s in ws.sources:
             status = "on" if s.enabled else "off"
@@ -595,21 +628,23 @@ if _HAVE_QT:
             rows.append(([s.label, status, detail], s.key))
         return rows
 
-    def _connector_rows(ws):
+    def _connector_rows(ws: state.Workspace) -> list:
         return [([c.id, c.type], c.id) for c in ws.connectors]
 
-    def _route_rows(ws):
+    def _route_rows(ws: state.Workspace) -> list:
         return [([r.name, r.selector, ", ".join(r.transports)], r.name) for r in ws.routes]
 
-    def _briefing_rows(ws):
+    def _briefing_rows(ws: state.Workspace) -> list:
         return [([b.name, b.schedule, b.selector, ", ".join(b.transports)], b.name) for b in ws.briefings]
 
-    def _inventory_rows(ws):
+    def _inventory_rows(ws: state.Workspace) -> list:
         return [([it.name, "on" if it.enabled else "off", ", ".join(it.aliases)], it.name)
                 for it in ws.inventory]
 
     class MainWindow(QMainWindow):
-        def __init__(self):
+        """The main window, holding the nav, the stacked pages, and the toolbar."""
+
+        def __init__(self) -> None:
             super().__init__()
             self.setWindowTitle("CassandraCTI")
             self.resize(1180, 740)
@@ -701,25 +736,28 @@ if _HAVE_QT:
                 pass
             self.reload()
 
-        def set_theme(self, pref):
+        def set_theme(self, pref: str) -> None:
+            """Store and apply a theme preference (system, dark, or light)."""
             self.theme_pref = pref
             self.settings.setValue("theme", pref)
             apply_theme(pref)
 
-        def _on_os_theme(self, *_):
+        def _on_os_theme(self, *_: Any) -> None:
             if self.theme_pref == "system":
                 apply_theme(self.theme_pref)
 
-        def _nav_changed(self, row):
+        def _nav_changed(self, row: int) -> None:
             if row < 0:
                 return
             self.stack.setCurrentIndex(row)
             self.pages[NAV[row]].refresh()
 
-        def goto(self, name: str):
+        def goto(self, name: str) -> None:
+            """Switch the active page to the named nav entry."""
             self.nav.setCurrentRow(NAV.index(name))
 
-        def set_paths(self, cfg: str, cx: str):
+        def set_paths(self, cfg: str, cx: str) -> None:
+            """Point the window at new config and connectors paths, then reload."""
             if cfg:
                 self.cfg_path = Path(cfg)
                 self.settings.setValue("config_path", cfg)
@@ -728,7 +766,10 @@ if _HAVE_QT:
                 self.settings.setValue("connectors_path", cx)
             self.reload()
 
-        def run_cli(self, subcmd, positional=None, options=None, flags=None, timeout=60):
+        def run_cli(self, subcmd: str, positional: list | None = None,
+                    options: dict | None = None, flags: list | None = None,
+                    timeout: float = 60) -> runner.RunResult:
+            """Run a CLI subcommand, injecting the workspace config paths."""
             options = dict(options or {})
             accepts_cfg, accepts_cx = PATH_FLAGS.get(subcmd, (False, False))
             if accepts_cfg and "config" not in options:
@@ -737,20 +778,22 @@ if _HAVE_QT:
                 options["connectors"] = str(self.cx_path)
             return runner.run_cli(subcmd, positional, options, flags, timeout=timeout)
 
-        def report(self, result, ok_message: str):
+        def report(self, result: runner.RunResult, ok_message: str) -> None:
+            """Show a status message on success, or a warning dialog on failure."""
             if result.ok:
                 self.statusBar().showMessage(ok_message)
             else:
                 msg = (result.stderr or result.stdout or "").strip() or f"rc={result.returncode}"
                 QMessageBox.warning(self, "Command failed", msg)
 
-        def reload(self):
+        def reload(self) -> None:
+            """Reparse the workspace and refresh the current page."""
             self.ws = state.load_workspace(self.cfg_path, self.cx_path)
             self.pages[NAV[self.nav.currentRow()]].refresh()
             health = "ok" if self.ws.config_exists else "no config"
             self.statusBar().showMessage(f"{self.cfg_path}   |   {health}   |   " + " ".join(runner.resolve_cli_bin()))
 
-        def _import_feeds(self, _key):
+        def _import_feeds(self, _key: Any) -> None:
             path, _ = QFileDialog.getOpenFileName(self, "Feeds CSV", "", "CSV (*.csv);;All files (*)")
             if not path:
                 return
@@ -758,27 +801,27 @@ if _HAVE_QT:
             self.report(result, "Feeds imported")
             self.reload()
 
-        def _test_connector(self, key):
+        def _test_connector(self, key: Any) -> None:
             if not key:
                 return
             result = self.run_cli("doctor", ["connector"], {"id": key}, timeout=30)
             text = (result.stdout or "") + ("\n" + result.stderr if result.stderr else "")
             QMessageBox.information(self, f"Test: {key}", text.strip() or f"rc={result.returncode}")
 
-        def _run_briefing(self, key):
+        def _run_briefing(self, key: Any) -> None:
             if not key:
                 return
             result = self.run_cli("briefing-run", [], {"name": key}, timeout=120)
             self.report(result, f"Briefing '{key}' sent")
 
-        def _inventory_enable(self, key):
+        def _inventory_enable(self, key: Any) -> None:
             if not key:
                 return
             result = self.run_cli("inventory-enable", [key], {})
             self.report(result, f"Enabled {key}")
             self.reload()
 
-        def _inventory_disable(self, key):
+        def _inventory_disable(self, key: Any) -> None:
             if not key:
                 return
             result = self.run_cli("inventory-disable", [key], {})
@@ -787,6 +830,7 @@ if _HAVE_QT:
 
 
 def main() -> int:
+    """Launch the desktop window, or print the install hint without Qt."""
     if not _HAVE_QT:
         sys.stderr.write(_INSTALL_HINT)
         return 1
