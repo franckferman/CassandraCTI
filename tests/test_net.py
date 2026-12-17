@@ -1,5 +1,6 @@
 import asyncio
 import ssl
+from collections.abc import AsyncIterator
 
 import pytest
 
@@ -21,16 +22,16 @@ def test_ssl_ctx_opt_out_disables_verification(monkeypatch: pytest.MonkeyPatch) 
 
 
 class _FakeContent:
-    def __init__(self, chunks) -> None:
+    def __init__(self, chunks: list[bytes]) -> None:
         self._chunks = chunks
 
-    async def iter_chunked(self, n):
+    async def iter_chunked(self, n: int) -> AsyncIterator[bytes]:
         for c in self._chunks:
             yield c
 
 
 class _FakeResp:
-    def __init__(self, chunks) -> None:
+    def __init__(self, chunks: list[bytes]) -> None:
         self.content = _FakeContent(chunks)
         self.url = "http://x"
 

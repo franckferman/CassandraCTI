@@ -162,7 +162,7 @@ def test_save_inventory_bad_mode_does_not_write(tmp_path: Path) -> None:
 # --------------------------------------------------------------------------- #
 # CLI verbs
 # --------------------------------------------------------------------------- #
-def _inv(cfg_path):
+def _inv(cfg_path: Path) -> dict:
     with open(cfg_path, "r", encoding="utf-8") as f:
         return (yaml.safe_load(f) or {}).get("inventory", {})
 

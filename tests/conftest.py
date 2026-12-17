@@ -5,6 +5,7 @@ request raise, so an accidentally un-mocked transport/source fails loudly
 instead of hitting the internet in CI.
 """
 import os
+from collections.abc import Iterator
 
 import aiohttp
 import pytest
@@ -18,7 +19,7 @@ def _no_network(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.fixture(autouse=True)
-def _restore_env():
+def _restore_env() -> Iterator[None]:
     """Snapshot and restore os.environ around every test. CLI commands use env
     vars (CTI_DRY_RUN, CTI_LOGLEVEL, …) as a side channel, so a test invoking
     e.g. `run --dry-run` must not leak CTI_DRY_RUN into later tests."""
@@ -31,11 +32,11 @@ def _restore_env():
 class FakeTransport:
     """Records sends instead of hitting the network."""
 
-    def __init__(self, batching=None) -> None:
+    def __init__(self, batching: dict | None = None) -> None:
         self.batch_cfg = batching or {}
         self.sent = []
 
-    async def send(self, chunk, title=None, template_text=None) -> None:
+    async def send(self, chunk: list, title: str | None = None, template_text: str | None = None) -> None:
         self.sent.append({"chunk": list(chunk), "title": title,
                           "template_text": template_text})
 
@@ -44,5 +45,5 @@ class FakeTransport:
 
 
 @pytest.fixture
-def fake_transport():
+def fake_transport() -> type[FakeTransport]:
     return FakeTransport

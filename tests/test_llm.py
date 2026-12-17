@@ -86,7 +86,7 @@ def test_complete_without_provider_raises(monkeypatch: pytest.MonkeyPatch) -> No
 def test_summarize_event_builds_prompt(monkeypatch: pytest.MonkeyPatch) -> None:
     captured = {}
 
-    async def fake_complete(self, prompt, system=None):
+    async def fake_complete(self, prompt: str, system: str | None = None) -> str:
         captured["prompt"] = prompt
         captured["system"] = system
         return "ok"
@@ -121,11 +121,11 @@ def test_complete_wraps_transport_error_as_llmerror(monkeypatch: pytest.MonkeyPa
     # or asyncio error that would crash a whole briefing run.
     llm = LLM({"provider": "ollama"})
 
-    async def fake_resolve(self):
+    async def fake_resolve(self) -> dict:
         return {"provider": "ollama", "model": "m", "available": True,
                 "providers": {}, "configured": "ollama"}
 
-    async def fake_ollama(self, model, prompt, system) -> None:
+    async def fake_ollama(self, model: str, prompt: str, system: str | None) -> None:
         raise asyncio.TimeoutError()
 
     monkeypatch.setattr(LLM, "resolve", fake_resolve)

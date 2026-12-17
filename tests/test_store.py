@@ -99,7 +99,7 @@ def test_rising_week_over_week(tmp_path: Path) -> None:
     s = Store(str(tmp_path / "t.db"))
     now = datetime.now(timezone.utc)
 
-    def iso(dt):
+    def iso(dt: datetime) -> str:
         return dt.isoformat(timespec="seconds").replace("+00:00", "Z")
 
     cur, prev = iso(now - timedelta(days=1)), iso(now - timedelta(days=10))

@@ -105,7 +105,7 @@ def test_install_enable_success_path(monkeypatch: pytest.MonkeyPatch, tmp_path: 
     monkeypatch.setenv("HOME", str(tmp_path))
     seen = {}
 
-    def fake_enable(init, name, user_mode):
+    def fake_enable(init: str, name: str, user_mode: bool) -> bool:
         seen["init"] = init
         return True
     monkeypatch.setattr(svc, "enable_service", fake_enable)

@@ -13,7 +13,7 @@ from pathlib import Path
 import pytest
 
 
-def _ev(**kw):
+def _ev(**kw) -> Event:
     kw.setdefault("source", "rss:TestFeed")
     kw.setdefault("title", "hello")
     return Event(**kw)
@@ -116,7 +116,7 @@ def test_hub_fanout() -> None:
 
 
 def test_auth_check() -> None:
-    def req(headers=None, query=None):
+    def req(headers: dict | None = None, query: dict | None = None) -> SimpleNamespace:
         return SimpleNamespace(headers=headers or {}, query=query or {})
 
     assert _check_auth(req(), None) is True

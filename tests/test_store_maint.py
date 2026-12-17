@@ -10,8 +10,9 @@ from cassandra_cti.store import Store
 from pathlib import Path
 
 
-def _seed_event(path, eid, source, published_at, first_seen, last_seen,
-                url="u", title="t", summary="s") -> None:
+def _seed_event(path: str, eid: str, source: str, published_at: str | None,
+                first_seen: str, last_seen: str,
+                url: str = "u", title: str = "t", summary: str = "s") -> None:
     con = sqlite3.connect(path)
     with con:
         con.execute(
@@ -26,7 +27,7 @@ def _seed_event(path, eid, source, published_at, first_seen, last_seen,
     con.close()
 
 
-def _row(path, eid):
+def _row(path: str, eid: str) -> tuple | None:
     con = sqlite3.connect(path)
     cur = con.execute(
         """
@@ -41,14 +42,14 @@ def _row(path, eid):
     return r
 
 
-def _event_ids(path):
+def _event_ids(path: str) -> set:
     con = sqlite3.connect(path)
     ids = {r[0] for r in con.execute("SELECT id FROM events").fetchall()}
     con.close()
     return ids
 
 
-def _delivery_event_ids(path):
+def _delivery_event_ids(path: str) -> set:
     con = sqlite3.connect(path)
     ids = {r[0] for r in con.execute(
         "SELECT event_id FROM deliveries").fetchall()}
@@ -141,7 +142,7 @@ def test_unsent_since_filters_and_orders(tmp_path: Path) -> None:
     assert ids_t2 == ["e_null", "e_after", "e_ok", "e_failed"]
 
 
-def _seed_clear_fixture(path):
+def _seed_clear_fixture(path: str) -> Store:
     s = Store(path)
     _seed_event(path, "e1", "rss:A", None,
                 "2020-01-01T00:00:00Z", "2020-01-01T00:00:00Z")

@@ -1,4 +1,5 @@
 import asyncio
+from typing import Any
 
 from cassandra_cti.net import valid_http_url
 from cassandra_cti.transports.discord import DiscordTransport
@@ -15,10 +16,10 @@ def test_valid_http_url() -> None:
     assert not valid_http_url("javascript:alert(1)")
 
 
-def _capture(tr):
+def _capture(tr: Any) -> dict:
     box = {}
 
-    async def fake_post(payload) -> None:
+    async def fake_post(payload: dict) -> None:
         box["payload"] = payload
 
     tr._post = fake_post
