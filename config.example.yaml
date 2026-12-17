@@ -235,15 +235,18 @@ metrics:
 # when matching. Manage this list from the CLI (`cassandra inventory-add`,
 # `inventory-remove`, `inventory-enable/disable`, `inventory-list`).
 #
-# editable: when true, an "Inventory" management tab appears in the dashboard
-# and can write this list back to the config file live, with no restart (off by
-# default). Authentication is uniform with the rest of the dashboard: open on
-# localhost, or set a token (CTI_WEB_TOKEN) to require it everywhere, writes
-# included. `cassandra run --inventory-edit` toggles this for a single launch.
+# editable: an "Inventory" management tab in the dashboard that writes this list
+# back to the config file live, with no restart. ON by default so you can curate
+# from the browser; set it to false for a read-only (locked) dashboard, e.g. a
+# wall display. Authentication is uniform with the rest of the dashboard: open on
+# localhost, or set a token (a web-connector `token`, env or literal) to require
+# it everywhere, writes included. On a loopback bind the server also blocks
+# cross-host writes (DNS-rebinding guard). `cassandra run --inventory-edit /
+# --no-inventory-edit` overrides this for a single launch.
 inventory:
   enabled: false
   match_mode: highlight
-  editable: false
+  editable: true
   terms:
     - "Fortinet"
     - "Cisco"

@@ -718,7 +718,7 @@ Messages are **plain text** (URLs auto-link), so leave Signal routes template-le
 
 ### Web Dashboard
 
-A live, read-only dashboard for a CTI/Blue team: think RSS reader meets alerting console. Events appear in real time (SSE) as they are routed, with history served from the local SQLite store. Zero extra dependency (aiohttp is already required), self-contained page (no CDN, works on isolated networks).
+A live dashboard for a CTI/Blue team: think RSS reader meets alerting console. Events appear in real time (SSE) as they are routed, with history served from the local SQLite store. Zero extra dependency (aiohttp is already required), self-contained page (no CDN, works on isolated networks).
 
 Fastest way, no configuration at all:
 
@@ -739,7 +739,8 @@ connectors:
     params:
       host: "127.0.0.1"   # bind address, keep localhost unless you know why
       port: 8080
-      # token: ${CTI_WEB_TOKEN}   # optional: require Bearer token / ?token=
+      # token: ${CTI_WEB_TOKEN}   # optional: require Bearer token / ?token= (reads and writes)
+      # token: "a-literal-secret" # or write it in clear; ${VAR} reads it from the environment
 ```
 
 ```yaml
@@ -773,7 +774,7 @@ Both features are **off by default** and live in `config.yaml`. They only affect
 inventory:
   enabled: true
   match_mode: highlight        # highlight = show all, emphasize matches · filter = show only matches
-  editable: false              # when true, manage this list from the dashboard (and the CLI)
+  editable: true               # default; set false for a read-only (locked) dashboard
   terms:
     - "Fortinet"
     - "Cisco"
@@ -793,7 +794,9 @@ cassandra inventory-remove Cisco
 cassandra inventory-list
 ```
 
-**Manage it from the dashboard**: set `inventory.editable: true` (or pass `cassandra run --inventory-edit` for a single launch), and an **Inventory** tab appears with add/edit/remove, per-item enable, aliases and search. Saving writes the config back and applies live, no restart. Authentication is uniform with the rest of the dashboard: it is open on localhost by default, and setting a token (`CTI_WEB_TOKEN`) requires it everywhere, writes included, so it is your call whether an exposed dashboard is writable. In Docker, mount the config so edits persist across container restarts.
+**Manage it from the dashboard**: an **Inventory** tab gives you add/edit/remove, per-item enable, aliases and search; saving writes the config back and applies live, with no restart. Editing is **on by default**, so you can curate the list from the browser without first touching a file. To lock a read-only dashboard (a wall display, a shared view), set `inventory.editable: false` or launch with `cassandra run --no-inventory-edit`.
+
+Authentication is uniform with the rest of the dashboard: it is open on localhost, and a token is required only if you set one (pass `--token` / `--token-random` to `cassandra run`, or `CTI_WEB_TOKEN` via the web connector), so exposing a *writable* dashboard is your explicit choice. As a safety net, on a loopback bind the server rejects cross-host writes (a DNS-rebinding guard), so a stray web page you visit cannot silently rewrite your list. In Docker, mount the config so edits persist across container restarts.
 
 **AI briefs**: a per-event, SOC-oriented summary generated on demand from the *AI brief* row action. Provider-agnostic and private-first: `auto` prefers a reachable local **Ollama** (free, offline), otherwise the first cloud key found in the environment (`ANTHROPIC_API_KEY` / `OPENAI_API_KEY` / `DEEPSEEK_API_KEY`).
 
@@ -1040,6 +1043,8 @@ Options:
   --web               Serve the live web dashboard (implies --loop)
   --web-host TEXT     Dashboard bind address (default: 127.0.0.1)
   --web-port INT      Dashboard port (default: 8080)
+  --token TEXT        Require this token for the dashboard (reads and writes)
+  --token-random      Generate a random dashboard token and print it at startup
   --inventory-edit    Enable the dashboard Inventory tab for this run
                       (--no-inventory-edit to force off; overrides inventory.editable)
 ```
@@ -1064,6 +1069,9 @@ cassandra run --dry-run --verbose
 
 # Live web dashboard on http://127.0.0.1:8080 (implies --loop)
 cassandra run --web
+
+# Same, but require a generated token (printed at startup) for the whole dashboard
+cassandra run --web --token-random
 ```
 
 ---
@@ -1127,7 +1135,7 @@ cassandra inventory-remove Cisco                        # drop an item
 cassandra inventory-list                                # show the current inventory
 ```
 
-The same list is editable from the dashboard when `inventory.editable: true` (or `cassandra run --inventory-edit`); authentication is uniform with the rest of the dashboard, so it is open on localhost and requires a token only if you set one. See [Inventory & AI briefs](#inventory--ai-briefs-optional).
+The same list is editable from the dashboard by default (lock it with `inventory.editable: false`, or `cassandra run --no-inventory-edit` for one launch); authentication is uniform with the rest of the dashboard, so it is open on localhost and requires a token only if you set one. See [Inventory & AI briefs](#inventory--ai-briefs-optional).
 
 ---
 

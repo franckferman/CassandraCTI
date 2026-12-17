@@ -765,3 +765,29 @@ def test_is_loopback_host():
         assert _is_loopback_host(host) is True, host
     for host in ("0.0.0.0", "192.168.1.10", "10.0.0.5", "example.com"):
         assert _is_loopback_host(host) is False, host
+
+
+def test_run_token_flags(monkeypatch):
+    # `run` sets the dashboard token: --token passes a literal, --token-random
+    # generates and prints one, and the two are mutually exclusive. The autouse
+    # _fake_default_dir fixture already redirects default_dir() off the real one.
+    captured = {}
+    monkeypatch.setattr("cassandra_cti.cli._do_run", lambda *a, **k: captured.update(k))
+
+    r = runner.invoke(app, ["run", "--web", "--token", "s3cret"])
+    assert r.exit_code == 0 and captured.get("web_token") == "s3cret"
+
+    captured.clear()
+    r = runner.invoke(app, ["run", "--web", "--token-random"])
+    assert r.exit_code == 0
+    assert "Generated dashboard token:" in r.stdout
+    tok = captured.get("web_token")
+    assert tok and len(tok) >= 20 and tok not in r.stdout.split("Generated dashboard token: ")[0]
+
+    captured.clear()
+    r = runner.invoke(app, ["run", "--web", "--token", "x", "--token-random"])
+    assert r.exit_code != 0 and not captured  # rejected before _do_run
+
+    captured.clear()
+    r = runner.invoke(app, ["run", "--web"])
+    assert r.exit_code == 0 and captured.get("web_token") is None  # open by default

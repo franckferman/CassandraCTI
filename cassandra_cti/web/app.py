@@ -25,6 +25,7 @@ from ..llm import LLM, LLMError
 from ..inventory import (
     InventoryError,
     apply_to_block,
+    is_editable,
     match_terms,
     normalize as inv_normalize,
     save_inventory,
@@ -89,10 +90,51 @@ def _check_auth(request: web.Request, token: Optional[str]) -> bool:
     return _ct_eq(request.query.get("token"), token)
 
 
+# Write methods we guard against cross-host requests. Reads keep their existing
+# behavior; it is the state-changing requests that matter for DNS rebinding.
+_WRITE_METHODS = ("PUT", "POST", "PATCH", "DELETE")
+_LOOPBACK_HOSTS = frozenset({"127.0.0.1", "::1", "localhost"})
+
+
+def _is_loopback_bind(host: Optional[str]) -> bool:
+    return (host or "").strip().lower() in _LOOPBACK_HOSTS
+
+
+def _host_only(host_header: str) -> str:
+    """The hostname from a Host header, without the port. Handles bare IPv4,
+    hostnames, and bracketed IPv6 (`[::1]:8080`)."""
+    h = (host_header or "").strip()
+    if h.startswith("["):
+        end = h.find("]")
+        return h[1:end] if end != -1 else h[1:]
+    if ":" in h:
+        return h.rsplit(":", 1)[0]
+    return h
+
+
 def create_app(db_path: Optional[str], token: Optional[str], hub: DashboardHub,
                inventory: Optional[dict] = None, llm_cfg: Optional[dict] = None,
-               config_path: Optional[str] = None) -> web.Application:
-    app = web.Application()
+               config_path: Optional[str] = None, host: str = "127.0.0.1") -> web.Application:
+    # DNS-rebinding guard. When the dashboard is bound to loopback it is meant to
+    # be reached only as localhost/127.0.0.1, yet a malicious web page can rebind
+    # its own name to 127.0.0.1 and, now same-origin, issue state-changing
+    # requests with no token. Rejecting writes whose Host header is not a
+    # loopback name closes that vector while leaving normal local use untouched.
+    # On a non-loopback bind the operator has deliberately exposed the dashboard
+    # (and is warned to set a token), so we cannot know the legitimate Host and
+    # do not enforce it here.
+    guard_hosts = _LOOPBACK_HOSTS | {(host or "").strip().lower()}
+    guard_active = _is_loopback_bind(host)
+
+    @web.middleware
+    async def _rebind_guard(request: web.Request, handler):
+        if guard_active and request.method in _WRITE_METHODS:
+            if _host_only(request.headers.get("Host", "")).lower() not in guard_hosts:
+                raise web.HTTPForbidden(
+                    text="host header not allowed (cross-host write blocked)")
+        return await handler(request)
+
+    app = web.Application(middlewares=[_rebind_guard])
     app[HUB_KEY] = hub
     app[TOKEN_KEY] = token
     app[STORE_KEY] = Store(db_path) if db_path else None
@@ -219,7 +261,7 @@ def create_app(db_path: Optional[str], token: Optional[str], hub: DashboardHub,
             "inventory": {
                 "enabled": bool(inv.get("enabled")),
                 "mode": inv.get("match_mode", "highlight"),
-                "editable": bool(inv.get("editable")),
+                "editable": is_editable(inv),
                 "terms": match_terms(inv),
             },
             "llm": {"enabled": bool(llm_cfg.get("enabled"))},
@@ -265,11 +307,12 @@ def create_app(db_path: Optional[str], token: Optional[str], hub: DashboardHub,
         inv = app[INVENTORY_KEY]
         if inv is None:
             inv = app[INVENTORY_KEY] = {}
-        # Writes are off unless the operator opted in with inventory.editable.
+        # Editing is on by default; an operator locks it with editable: false.
         # Beyond that, auth is uniform with the rest of the dashboard: if a token
         # is set it is already enforced by _check_auth above; if none is set the
-        # operator has deliberately left the dashboard open (same as reads).
-        if not inv.get("editable"):
+        # operator has deliberately left the dashboard open (same as reads). The
+        # cross-host write guard (middleware) has already run by this point.
+        if not is_editable(inv):
             return web.json_response(
                 {"error": "inventory editing is disabled (set inventory.editable: true)"},
                 status=403)
@@ -351,7 +394,7 @@ class WebDashboardServer:
     async def _amain(self):
         app = create_app(self.db_path, self.token, self.hub,
                          inventory=self.inventory, llm_cfg=self.llm_cfg,
-                         config_path=self.config_path)
+                         config_path=self.config_path, host=self.host)
         runner = web.AppRunner(app)
         await runner.setup()
         try:

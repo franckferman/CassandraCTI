@@ -13,6 +13,7 @@
 # offline guard in conftest only blocks aiohttp ClientSession (outbound), which
 # these tests never use.
 import asyncio
+import http.client
 import json
 import socket
 import threading
@@ -143,6 +144,7 @@ def _put(port, path, payload, token=None, timeout=5):
                                  headers={"Content-Type": "application/json"})
     if token:
         req.add_header("Authorization", f"Bearer {token}")
+
     def _parse(code, raw):
         try:
             return code, json.loads(raw)
@@ -587,19 +589,31 @@ def test_run_once_routes_all_events_to_dashboard(tmp_path, monkeypatch):
 # inventory management endpoints (GET/PUT /api/inventory)
 # --------------------------------------------------------------------------- #
 def _inv_cfg(tmp_path, editable=True):
-    """Write a config with an inventory block and return its path."""
+    """Write a config with an inventory block and return its path. Pass
+    editable=None to omit the key entirely (exercises the default)."""
     cfg = tmp_path / "config.yaml"
-    cfg.write_text(
-        "schema_version: 1\n"
-        "inventory:\n"
-        "  enabled: true\n"
-        "  match_mode: highlight\n"
-        f"  editable: {'true' if editable else 'false'}\n"
-        "  terms:\n"
-        "    - \"Fortinet\"\n"
-        "    - { name: \"VMware\", aliases: [\"ESXi\"] }\n",
-        encoding="utf-8")
+    lines = ["schema_version: 1", "inventory:", "  enabled: true", "  match_mode: highlight"]
+    if editable is not None:
+        lines.append(f"  editable: {'true' if editable else 'false'}")
+    lines += ["  terms:", "    - \"Fortinet\"", "    - { name: \"VMware\", aliases: [\"ESXi\"] }"]
+    cfg.write_text("\n".join(lines) + "\n", encoding="utf-8")
     return cfg
+
+
+def _put_with_host(port, path, payload, host_header, token=None, timeout=5):
+    """PUT with an explicit Host header (to exercise the cross-host guard)."""
+    conn = http.client.HTTPConnection("127.0.0.1", port, timeout=timeout)
+    headers = {"Content-Type": "application/json", "Host": host_header}
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    try:
+        conn.request("PUT", path, body=json.dumps(payload), headers=headers)
+        r = conn.getresponse()
+        code = r.status
+        r.read()
+        return code
+    finally:
+        conn.close()
 
 
 def test_api_inventory_get_returns_structured_view(tmp_path):
@@ -689,6 +703,48 @@ def test_api_inventory_requires_auth(tmp_path):
     srv, port = _serve(token="tok", inventory=inv, config_path=str(_inv_cfg(tmp_path)))
     st, _ = _get(port, "/api/inventory")  # no token
     assert st == 401
+
+
+def test_api_inventory_editable_by_default(tmp_path):
+    # No `editable` key anywhere: editing is on by default, and with no token the
+    # dashboard is open, so a write succeeds with no opt-in at all.
+    cfg = _inv_cfg(tmp_path, editable=None)
+    inv = {"enabled": True, "match_mode": "highlight", "terms": ["Fortinet"]}  # no editable
+    srv, port = _serve(token=None, inventory=inv, config_path=str(cfg))
+    st, data = _jget(port, "/api/inventory")
+    assert st == 200 and data["editable"] is True and data["can_write"] is True
+    st2, data2 = _put(port, "/api/inventory", {"items": [{"name": "Cisco"}]})
+    assert st2 == 200, data2
+    assert [it["name"] for it in data2["items"]] == ["Cisco"]
+
+
+def test_api_inventory_put_blocks_cross_host_write(tmp_path):
+    # DNS-rebinding guard: on a loopback bind a write whose Host header is not a
+    # loopback name is refused, even with editing enabled and open (no token).
+    cfg = _inv_cfg(tmp_path, editable=None)
+    inv = {"enabled": True, "match_mode": "highlight", "terms": ["Fortinet"]}
+    srv, port = _serve(token=None, inventory=inv, config_path=str(cfg))
+    blocked = _put_with_host(port, "/api/inventory",
+                             {"items": [{"name": "Evil"}]}, host_header="attacker.example")
+    assert blocked == 403
+    # A legitimate localhost Host still works.
+    ok = _put_with_host(port, "/api/inventory",
+                        {"items": [{"name": "Cisco"}]}, host_header=f"127.0.0.1:{port}")
+    assert ok == 200
+    # The blocked write never landed; only the legitimate one did.
+    _, data = _jget(port, "/api/inventory")
+    assert [it["name"] for it in data["items"]] == ["Cisco"]
+
+
+def test_rebind_guard_helpers():
+    from cassandra_cti.web.app import _is_loopback_bind, _host_only
+    assert _is_loopback_bind("127.0.0.1") and _is_loopback_bind("localhost")
+    assert _is_loopback_bind("::1") and not _is_loopback_bind("0.0.0.0")
+    assert not _is_loopback_bind("192.168.1.5")
+    assert _host_only("127.0.0.1:8080") == "127.0.0.1"
+    assert _host_only("localhost") == "localhost"
+    assert _host_only("[::1]:8080") == "::1"
+    assert _host_only("attacker.example:80") == "attacker.example"
 
 
 def test_run_inventory_edit_flag_overrides_editable(tmp_path, monkeypatch):

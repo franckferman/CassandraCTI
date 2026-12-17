@@ -43,6 +43,18 @@ def test_normalize_bad_mode_falls_back_to_highlight():
     assert inv.normalize({"match_mode": "nonsense"})["match_mode"] == "highlight"
 
 
+def test_is_editable_defaults_on_and_respects_explicit_false():
+    # Editing is on unless the operator explicitly locks it with editable: false.
+    assert inv.is_editable(None) is True
+    assert inv.is_editable({}) is True
+    assert inv.is_editable({"terms": ["X"]}) is True
+    assert inv.is_editable({"editable": False}) is False
+    assert inv.is_editable({"editable": True}) is True
+    # normalize carries the same default.
+    assert inv.normalize({"terms": ["X"]})["editable"] is True
+    assert inv.normalize({"editable": False})["editable"] is False
+
+
 def test_match_terms_flattens_active_names_and_aliases():
     terms = [{"name": "VMware", "aliases": ["ESXi", "vCenter"]},
              {"name": "Citrix", "enabled": False, "aliases": ["NetScaler"]},

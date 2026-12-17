@@ -88,14 +88,16 @@ connectors:
       # batching: { enabled: true, max_items: 20 }   # digest emails
 
   # --- WEB DASHBOARD CONNECTOR ---
-  # Live read-only dashboard (http://host:port) - events show up in real time.
-  # Bind to localhost unless you also set a token. See README → Web Dashboard.
+  # Live web dashboard (http://host:port) - events show up in real time. The
+  # inventory watch list is editable from here by default; bind to localhost
+  # unless you also set a token. See README → Web Dashboard.
   - id: web-soc
     type: web
     params:
       host: 127.0.0.1
       port: 8080
-      # token: ${CTI_WEB_TOKEN}   # optional Bearer / ?token= authentication
+      # token: ${CTI_WEB_TOKEN}   # optional Bearer / ?token= auth (reads and writes)
+      # token: "a-literal-secret" # or a literal; ${VAR} reads it from the environment
 
   # --- SIGNAL CONNECTOR ---
   # Signal has no hosted API - run a self-hosted bridge (bbernhard/signal-cli-rest-api)

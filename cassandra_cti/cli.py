@@ -6,6 +6,7 @@ import os
 import sys
 import asyncio
 import csv
+import secrets
 import shutil
 from pathlib import Path
 from typing import Optional
@@ -1003,7 +1004,8 @@ def _do_run(cfg: str, cx: str, only, loop: bool, interval: int,
             web: bool, web_host: str, web_port: int,
             dry_run: bool = False, verbose: bool = False,
             since: Optional[str] = None, no_dedupe: bool = False,
-            inventory_edit: Optional[bool] = None) -> None:
+            inventory_edit: Optional[bool] = None,
+            web_token: Optional[str] = None) -> None:
     """Core collect/serve loop, shared by `run` and `quickstart`.
 
     Kept separate from the Typer command so it can be called with plain Python
@@ -1028,22 +1030,30 @@ def _do_run(cfg: str, cx: str, only, loop: bool, interval: int,
             typer.echo("--web implies --loop: enabling loop mode so the dashboard stays up.")
             loop = True
         from .config import TransportDef, RouteDef
+        web_params: dict = {"host": web_host, "port": web_port}
+        if web_token:
+            web_params["token"] = web_token
         extra_transports = [TransportDef(id="web-dashboard", type="web",
-                                         params={"host": web_host, "port": web_port})]
+                                         params=web_params)]
         # Catch-all route: '.' matches any non-empty source name.
         extra_routes = [RouteDef(name="web-dashboard", include_regex=".",
                                  transports=["web-dashboard"])]
         typer.echo(f"Web dashboard: http://{web_host}:{web_port}")
-        # `run --web` serves the dashboard without a token. On loopback that is
-        # fine; on any other address it would be reachable from the network with
-        # no authentication, so warn loudly (do not block: a reverse proxy may
-        # add its own auth).
-        if not _is_loopback_host(web_host):
+        if web_token:
+            typer.echo("Dashboard token set: reads and inventory writes require it.")
+        # `run --web` serves the dashboard without a token unless one is given.
+        # On loopback that is fine (and the server still blocks cross-host writes
+        # against DNS rebinding); on any other address it would be reachable from
+        # the network with no authentication, so warn loudly (do not block: a
+        # reverse proxy may add its own auth).
+        if not _is_loopback_host(web_host) and not web_token:
             typer.echo(
                 f"Warning: the dashboard will listen on {web_host} with no "
-                "authentication and be reachable from your network. Bind "
-                "127.0.0.1 (default), or put it behind a reverse proxy that "
-                "adds authentication.",
+                "authentication and be reachable from your network. Inventory "
+                "editing is open by default, so anyone who can reach it could "
+                "change your watch list. Bind 127.0.0.1 (default), pass a token "
+                "with --token / --token-random, or put it behind a reverse proxy "
+                "that adds authentication.",
                 err=True,
             )
 
@@ -1073,6 +1083,11 @@ def run(config: Path = typer.Option(None), connectors: Path = typer.Option(None)
         web: bool = typer.Option(False, "--web", help="Serve the live web dashboard (implies --loop)"),
         web_host: str = typer.Option("127.0.0.1", "--web-host", help="Dashboard bind address"),
         web_port: int = typer.Option(8080, "--web-port", help="Dashboard port"),
+        token: Optional[str] = typer.Option(
+            None, "--token", help="Require this token for the dashboard (reads and writes). "
+                                  "Without it the dashboard is open (see --token-random)"),
+        token_random: bool = typer.Option(
+            False, "--token-random", help="Generate a random dashboard token and print it"),
         inventory_edit: Optional[bool] = typer.Option(
             None, "--inventory-edit/--no-inventory-edit",
             help="Enable/disable the dashboard Inventory management tab for this run "
@@ -1089,10 +1104,16 @@ def run(config: Path = typer.Option(None), connectors: Path = typer.Option(None)
     cfg = str(config or (base / "config.yaml"))
     cx = str(connectors or (base / "connectors.yaml"))
     only = sources.split(",") if sources else None
+    web_token = token
+    if token_random:
+        if token:
+            raise typer.BadParameter("use either --token or --token-random, not both")
+        web_token = secrets.token_urlsafe(32)
+        typer.echo(f"Generated dashboard token: {web_token}")
     _do_run(cfg, cx, only, loop=loop, interval=interval, web=web,
             web_host=web_host, web_port=web_port, dry_run=dry_run,
             verbose=verbose, since=since, no_dedupe=no_dedupe,
-            inventory_edit=inventory_edit)
+            inventory_edit=inventory_edit, web_token=web_token)
 
 
 @app.command("backfill")

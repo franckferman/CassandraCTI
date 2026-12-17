@@ -49,6 +49,16 @@ def _coerce_item(raw: Any) -> Optional[Dict[str, Any]]:
     return None
 
 
+def is_editable(inv: Optional[Dict[str, Any]]) -> bool:
+    """Whether the dashboard is allowed to edit this inventory. Editing is on by
+    default so a casual user can curate the list from the browser without first
+    touching a config file; an operator who wants a locked, read-only dashboard
+    (a wall display, a shared view) sets `editable: false`. This is only about
+    whether writes are permitted at all; authentication (a token) is a separate,
+    also-optional control handled by the web layer."""
+    return bool((inv or {}).get("editable", True))
+
+
 def normalize(inv: Optional[Dict[str, Any]]) -> Dict[str, Any]:
     """Structured view of an inventory block, de-duplicated by name
     (case-insensitive, first wins). Drives the management UI and `inventory-list`."""
@@ -70,7 +80,7 @@ def normalize(inv: Optional[Dict[str, Any]]) -> Dict[str, Any]:
     return {
         "enabled": bool(inv.get("enabled")),
         "match_mode": mode,
-        "editable": bool(inv.get("editable")),
+        "editable": is_editable(inv),
         "items": items,
     }
 

@@ -1455,7 +1455,7 @@ xdg-open signal-qr.png</span>   <span class="hl-dim"># phone: Signal -> Settings
     <div class="doc-section" id="tr-web">
       <div class="section-tag">Transports</div>
       <h2>Web Dashboard</h2>
-      <p>A live, read-only console for a CTI/Blue team, events stream in real time (SSE) as they are routed, with history served from the local SQLite store. Zero extra dependency, self-contained page (no CDN), so it runs on isolated networks.</p>
+      <p>A live console for a CTI/Blue team, events stream in real time (SSE) as they are routed, with history served from the local SQLite store. Zero extra dependency, self-contained page (no CDN), so it runs on isolated networks.</p>
 
       <h3>Fastest way, no config</h3>
       <pre><code>cassandra run --loop --web                 # http://127.0.0.1:8080
@@ -1574,14 +1574,14 @@ cassandra run --loop --web --web-port 9000 --web-host 0.0.0.0</code></pre>
       <pre><code>inventory:
   enabled: true
   match_mode: highlight    # highlight (show all, emphasize) | filter (show only matches)
-  editable: false          # true: manage this list from the dashboard (and the CLI)
+  editable: true           # default; set false for a read-only (locked) dashboard
   terms:
     - "Fortinet"
     - "Cisco"
     - { name: "VMware", aliases: ["ESXi", "vCenter"] }   # alternative keywords
     - { name: "Citrix", enabled: false }                 # kept, excluded from matching</code></pre>
       <p>A term is a bare string, or a mapping with per-item <code>enabled</code> and <code>aliases</code>; a disabled item and its aliases are ignored by the matcher. Manage the list from the CLI (<code>cassandra inventory-add</code>, <code>inventory-remove</code>, <code>inventory-enable</code>/<code>inventory-disable</code>, <code>inventory-list</code>), which rewrites <code>config.yaml</code> in place with comments preserved.</p>
-      <p>Set <code>inventory.editable: true</code> (or pass <code>cassandra run --inventory-edit</code> for one launch) to get an <strong>Inventory</strong> tab in the dashboard with add/edit/remove, per-item enable, aliases and search; saving writes the config back and applies live, no restart. Authentication is uniform with the rest of the dashboard: open on localhost, or set a token (<code>CTI_WEB_TOKEN</code>) to require it everywhere, writes included.</p>
+      <p>The dashboard's <strong>Inventory</strong> tab gives you add/edit/remove, per-item enable, aliases and search; saving writes the config back and applies live, no restart. Editing is <strong>on by default</strong>; set <code>inventory.editable: false</code> (or launch with <code>cassandra run --no-inventory-edit</code>) to lock a read-only dashboard. Authentication is uniform with the rest of the dashboard: open on localhost, or set a token (<code>--token</code> / <code>--token-random</code> on <code>cassandra run</code>, or <code>CTI_WEB_TOKEN</code> via the web connector) to require it everywhere, writes included. On a loopback bind the server also blocks cross-host writes as a DNS-rebinding guard.</p>
     </div>
 
     <div class="doc-section" id="briefings">
