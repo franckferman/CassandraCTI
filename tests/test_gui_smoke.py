@@ -33,6 +33,13 @@ routes:
   - name: dashboard
     include_sources: ["."]
     transports: ["web"]
+inventory:
+  enabled: true
+  match_mode: highlight
+  terms:
+    - "Fortinet"
+    - { name: "VMware", aliases: ["ESXi"] }
+    - { name: "Citrix", enabled: false }
 """
 
 _CONNECTORS = """\
@@ -79,6 +86,15 @@ def test_mainwindow_builds_and_walks_every_page(qapp, workspace):
             assert win.stack.currentWidget() is not None
         # The Dashboard read the seeded workspace: one web connector, one route.
         assert any(c.id == "web" for c in win.ws.connectors)
+        # The Inventory page read the seeded block through the shared core and
+        # rendered one row per item (disabled items included, shown as "off").
+        assert [e.name for e in win.ws.inventory] == ["Fortinet", "VMware", "Citrix"]
+        win.goto("Inventory")
+        qapp.processEvents()
+        inv_page = win.pages["Inventory"]
+        assert inv_page.table.rowCount() == 3
+        assert inv_page.table.item(0, 0).text() == "Fortinet"
+        assert inv_page.table.item(2, 1).text() == "off"  # Citrix disabled
     finally:
         win.close()
         win.deleteLater()

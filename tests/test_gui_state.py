@@ -3,7 +3,8 @@
 # tests/test_gui_state.py
 #
 # The GUI's Qt-free layers: reading the workspace (state.py), the theme string
-# (theme.py), and the config writes (confio.py). No Qt, no display, no core.
+# (theme.py), and the config writes (confio.py). No Qt, no display; the only
+# core import is the shared inventory model state.py reuses as its reader.
 from pathlib import Path
 
 from cassandra_cti.gui import confio, state, theme
@@ -76,6 +77,38 @@ def test_load_workspace_counts(tmp_path):
     assert len(ws.connectors) == 3
     assert ws.max_concurrent_fetches == 8
     assert ws.store_db == ".cassandra_cti.db"
+
+
+def test_load_workspace_inventory(tmp_path):
+    # Parsed through the shared core: structured terms, disabled items and
+    # case-insensitive dedup are interpreted exactly as the CLI and the web
+    # dashboard interpret them (no second parser in the GUI).
+    cfg = tmp_path / "config.yaml"
+    cfg.write_text(
+        "inventory:\n"
+        "  enabled: true\n"
+        "  match_mode: filter\n"
+        "  terms:\n"
+        "    - \"Fortinet\"\n"
+        "    - { name: \"VMware\", aliases: [\"ESXi\", \"vCenter\"] }\n"
+        "    - { name: \"Citrix\", enabled: false }\n"
+        "    - \"fortinet\"\n",
+        encoding="utf-8")
+    ws = state.load_workspace(cfg, tmp_path / "cx.yaml")
+    assert ws.inventory_enabled is True
+    assert ws.inventory_mode == "filter"
+    assert ws.inventory_editable is True  # on by default, like the core
+    assert [e.name for e in ws.inventory] == ["Fortinet", "VMware", "Citrix"]
+    assert ws.inventory[1].aliases == ("ESXi", "vCenter")
+    assert ws.inventory[2].enabled is False
+
+
+def test_load_workspace_inventory_absent_defaults(tmp_path):
+    # No inventory block: empty list, and editing on by default (matches core).
+    cfg, cx = _write(tmp_path)
+    ws = state.load_workspace(cfg, cx)
+    assert ws.inventory == []
+    assert ws.inventory_editable is True
 
 
 def test_load_workspace_source_detail(tmp_path):

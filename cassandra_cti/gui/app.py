@@ -50,10 +50,15 @@ PATH_FLAGS = {
     "briefing-add": (True, False),
     "briefing-remove": (True, False),
     "briefing-run": (True, True),
+    "inventory-add": (True, False),
+    "inventory-remove": (True, False),
+    "inventory-enable": (True, False),
+    "inventory-disable": (True, False),
     "backfill": (True, True),
 }
 
-NAV = ["Dashboard", "Sources", "Connectors", "Routes", "Briefings", "Run", "Config files", "Settings"]
+NAV = ["Dashboard", "Sources", "Connectors", "Routes", "Briefings", "Inventory",
+       "Run", "Config files", "Settings"]
 
 PROVIDERS = ("auto", "ollama", "anthropic", "openai", "deepseek")
 
@@ -599,6 +604,10 @@ if _HAVE_QT:
     def _briefing_rows(ws):
         return [([b.name, b.schedule, b.selector, ", ".join(b.transports)], b.name) for b in ws.briefings]
 
+    def _inventory_rows(ws):
+        return [([it.name, "on" if it.enabled else "off", ", ".join(it.aliases)], it.name)
+                for it in ws.inventory]
+
     class MainWindow(QMainWindow):
         def __init__(self):
             super().__init__()
@@ -652,6 +661,14 @@ if _HAVE_QT:
                     add_form="briefing-add",
                     remover=lambda key: ("briefing-remove", [], {"name": key}),
                     extras=[("Run now", self._run_briefing)],
+                ),
+                "Inventory": TablePage(
+                    self, "Inventory", "Names the web dashboard highlights or filters on (its INV toggle).",
+                    ["Name", "Status", "Aliases"], _inventory_rows,
+                    add_form="inventory-add",
+                    remover=lambda key: ("inventory-remove", [key], {}),
+                    extras=[("Enable", self._inventory_enable),
+                            ("Disable", self._inventory_disable)],
                 ),
                 "Run": RunPage(self),
                 "Config files": ConfigPage(self),
@@ -753,6 +770,20 @@ if _HAVE_QT:
                 return
             result = self.run_cli("briefing-run", [], {"name": key}, timeout=120)
             self.report(result, f"Briefing '{key}' sent")
+
+        def _inventory_enable(self, key):
+            if not key:
+                return
+            result = self.run_cli("inventory-enable", [key], {})
+            self.report(result, f"Enabled {key}")
+            self.reload()
+
+        def _inventory_disable(self, key):
+            if not key:
+                return
+            result = self.run_cli("inventory-disable", [key], {})
+            self.report(result, f"Disabled {key}")
+            self.reload()
 
 
 def main() -> int:

@@ -152,6 +152,17 @@ FORMS: dict = {
             _CONFIG,
         ),
     ),
+    "inventory-add": Form(
+        "inventory-add", "Add an inventory item, or merge aliases/state into an existing one.",
+        positional=(
+            Field("line", "", "name", is_positional=True, help="e.g. Fortinet"),
+        ),
+        options=(
+            Field("line", "aliases", "aliases", help="comma-separated alternative keywords"),
+            Field("check", "disabled", "disabled", default=False, help="add in a disabled state"),
+            _CONFIG,
+        ),
+    ),
     "briefing-run": Form(
         "briefing-run", "Send briefings now (due ones, or forced).",
         options=(

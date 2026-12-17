@@ -3,9 +3,13 @@
 # gui/state.py
 #
 # A read-only snapshot of the workspace, parsed straight from config.yaml and
-# connectors.yaml. This is how the app shows what is configured without ever
-# importing the core: the files are the contract, the CLI is the only writer.
-# Pure stdlib plus PyYAML, no Qt, so it is testable without a display.
+# connectors.yaml. This is how the app shows what is configured: the files are
+# the contract, the CLI is the only writer. It parses the files directly and
+# avoids the core pipeline, with one deliberate exception: the shared inventory
+# model (cassandra_cti.inventory) is reused to interpret the inventory block, so
+# the GUI table reads an item exactly as the CLI and the web dashboard do and
+# can never drift from them. That module is pure Python (stdlib only at import
+# time), so this stays testable without a display.
 from __future__ import annotations
 
 import os
@@ -15,6 +19,8 @@ from pathlib import Path
 from typing import Optional
 
 import yaml
+
+from ..inventory import normalize as inv_normalize
 
 # Friendly labels for the known source keys. Both the dotted and the
 # underscore spellings appear in configs, so map both; an unknown key falls
@@ -63,6 +69,13 @@ class ConnectorItem:
 
 
 @dataclass(frozen=True)
+class InventoryEntry:
+    name: str
+    enabled: bool
+    aliases: tuple = ()
+
+
+@dataclass(frozen=True)
 class LLMSettings:
     enabled: bool = False
     provider: str = "auto"
@@ -82,6 +95,10 @@ class Workspace:
     routes: list = field(default_factory=list)
     briefings: list = field(default_factory=list)
     connectors: list = field(default_factory=list)
+    inventory: list = field(default_factory=list)
+    inventory_enabled: bool = False
+    inventory_mode: str = "highlight"
+    inventory_editable: bool = True
     llm: LLMSettings = field(default_factory=LLMSettings)
     scheduler_mode: str = "oneshot"
     max_concurrent_fetches: int = 10
@@ -198,6 +215,15 @@ def load_workspace(config_path: Optional[Path] = None,
     for conn in cx.get("connectors") or []:
         conn = conn or {}
         ws.connectors.append(ConnectorItem(str(conn.get("id", "")), str(conn.get("type", ""))))
+
+    # Inventory: interpreted by the shared core so the GUI sees exactly what the
+    # CLI and the web dashboard see (same dedup, same string/mapping handling).
+    inv = inv_normalize(cfg.get("inventory"))
+    ws.inventory_enabled = inv["enabled"]
+    ws.inventory_mode = inv["match_mode"]
+    ws.inventory_editable = inv["editable"]
+    for it in inv["items"]:
+        ws.inventory.append(InventoryEntry(it["name"], it["enabled"], tuple(it["aliases"])))
 
     raw_llm = cfg.get("llm") or {}
     ws.llm = LLMSettings(
