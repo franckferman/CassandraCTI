@@ -1,0 +1,4 @@
+[flake8]
+# Line length is intentionally not enforced, matching the MetaDetective CI
+# (flake8 . --ignore=E501). Every other default check stays on.
+extend-ignore = E501

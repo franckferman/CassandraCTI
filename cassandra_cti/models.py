@@ -1,6 +1,8 @@
 # CassandraCTI - Modular Cyber Threat Intelligence Aggregator
 # Copyright (C) 2025 Franck Ferman
 # models.py
+"""The normalized Event that every source produces and the router, transports
+and dashboard consume, plus the display-safe metadata exposed to the web UI."""
 from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -9,6 +11,8 @@ from typing import Any, Dict, List, Optional
 
 @dataclass
 class Event:
+    """A single normalized intelligence item, as produced by any source."""
+
     source: str
     title: str
     url: Optional[str] = None

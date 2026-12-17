@@ -1,18 +1,22 @@
+# CassandraCTI - Modular Cyber Threat Intelligence Aggregator
+# Copyright (C) 2025 Franck Ferman
 # emoji.py
+"""Pick an emoji for an event, by source, by ccTLD flag, or by title keyword,
+for message templates and dashboard labels."""
 from __future__ import annotations
 from .models import Event
 import re
 
 DEFAULT_MAP = {
-    "ransomware.live": "🏴‍☠️ 🔒",  # 🏴‍☠️ 🔒
-    "red.flag.domains": "🚩",  # 🚩
-    "rss:Graham Cluley": "📰",  # 📰
+    "ransomware.live": "🏴‍☠️ 🔒",
+    "red.flag.domains": "🚩",
+    "rss:Graham Cluley": "📰",
     "rss:Threatpost": "📰",
-    "rss:Krebs on Security": "🕵",  # 🕵
-    "rss:Dark Reading": "📚",  # 📚
+    "rss:Krebs on Security": "🕵",
+    "rss:Dark Reading": "📚",
     "rss:Microsoft Security": "Ⓜ️",
-    "rss:Checkpoint Research": "🏁",  # 🏁
-    "rss:Securelist (Kaspersky)": "📜",  # 📜
+    "rss:Checkpoint Research": "🏁",
+    "rss:Securelist (Kaspersky)": "📜",
 }
 
 _CC_FLAGS = {
@@ -25,6 +29,7 @@ _DEF = re.compile(r"\.(fr|uk|gb|de|it|es|nl|be|lu|ch|us|ca)(/|$)")
 
 
 def _flag_for_url(url: str) -> str:
+    """Flag emoji for a URL's country ccTLD, or empty when none matches."""
     try:
         m = _DEF.search(url or "")
         if not m:
@@ -54,11 +59,11 @@ def emoji_for(ev: Event, custom_map: dict[str, str] | None = None,
         if "microsoft" in t:
             return "Ⓜ️"
         if "cisco" in t:
-            return "📡"  # 📡
+            return "📡"
         if "checkpoint" in t:
-            return "🏁"  # 🏁
-        return "📰"      # 📰
+            return "🏁"
+        return "📰"
     if ev.source == "ransomware.live":
         flg = _flag_for_url(ev.url or "")
         return ("🏴‍☠️ 🔒 " + flg).strip()
-    return "📢"  # 📢
+    return "📢"
