@@ -281,6 +281,20 @@ DASHBOARD_PAGE = r"""<!DOCTYPE html>
   .toast { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); z-index: 60; background: var(--panel2); color: var(--text);
     border: 1px solid var(--border-2); border-radius: 5px; padding: 8px 14px; font-size: 12.5px; font-family: var(--mono); }
   .toast[hidden] { display: none; }
+  .inv-bar { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; margin-bottom: 12px; }
+  .inv-g { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--dim); }
+  .inv-search { background: var(--panel2); border: 1px solid var(--border); color: var(--text); border-radius: 4px; padding: 6px 9px; font: inherit; font-size: 12.5px; min-width: 180px; flex: 1; }
+  .inv-t { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  .inv-t th { text-align: left; color: var(--faint); font-weight: 600; padding: 6px 8px; border-bottom: 1px solid var(--border); font-size: 11px; text-transform: uppercase; letter-spacing: .04em; }
+  .inv-t td { padding: 5px 8px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+  .inv-t input[type=text], .inv-name, .inv-al { width: 100%; background: var(--panel2); border: 1px solid var(--border); color: var(--text); border-radius: 4px; padding: 5px 8px; font: inherit; font-size: 12.5px; }
+  .inv-t td:first-child { width: 36px; text-align: center; }
+  .inv-t td:last-child { width: 80px; text-align: right; }
+  .inv-actions { display: flex; align-items: center; gap: 10px; margin-top: 12px; }
+  button.b.save { border-color: color-mix(in srgb, var(--accent) 55%, var(--border)); color: var(--text); }
+  button.b.save:hover { background: color-mix(in srgb, var(--accent) 16%, var(--panel)); }
+  .inv-status { font-size: 12px; color: var(--faint); font-family: var(--mono); }
+  .inv-note { margin-top: 10px; font-size: 12px; color: var(--faint); }
   @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
 </style>
 </head>
@@ -429,6 +443,7 @@ DASHBOARD_PAGE = r"""<!DOCTYPE html>
   var S = { tab: "overview", q: "", sort: "new", range: "all", period: "7d", inv: false, sound: false, filters: {} };
   var MAX = 800, store = [], byCid = {}, cidSeq = 0, stats = null, loaded = false;
   var meta = { inventory: { enabled: false, terms: [] }, llm: { enabled: false } }, invTerms = [], invMode = "highlight", aiOn = false;
+  var invEditable = false, invData = null, invQ = "";
   var paused = false, pending = [];
 
   var TABS = [
@@ -448,7 +463,8 @@ DASHBOARD_PAGE = r"""<!DOCTYPE html>
       toggles: [{ id: "ransomOnly", label: "Ransom-linked", test: function (e) { return !!e.meta.ransomware_use; } }] },
     { id: "ioc", label: "IOCs", ic: "ioc", kinds: ["ioc"], filters: [
       { id: "malware", label: "Malware", get: function (e) { return e.meta.malware; } },
-      { id: "type", label: "Type", get: function (e) { return e.meta.ioc_type; } }] }
+      { id: "type", label: "Type", get: function (e) { return e.meta.ioc_type; } }] },
+    { id: "inventory", label: "Inventory", ic: "vuln", edit: true }
   ];
   function tabDef(id) { for (var i = 0; i < TABS.length; i++) if (TABS[i].id === id) return TABS[i]; return TABS[0]; }
   function tabCount(t) { if (!t.kinds) return store.length; var n = 0; for (var i = 0; i < store.length; i++) if (t.kinds.indexOf(kind(store[i].source)) >= 0) n++; return n; }
@@ -480,8 +496,8 @@ DASHBOARD_PAGE = r"""<!DOCTYPE html>
   var soundBtn = document.getElementById("sound");
   soundBtn.onclick = function () { S.sound = !S.sound; soundBtn.classList.toggle("on", S.sound); if (S.sound) beep(); writeURL(); };
 
-  function renderTabs() { tabsEl.innerHTML = ""; TABS.forEach(function (t) { var b = document.createElement("button");
-    b.className = "tab" + (S.tab === t.id ? " active" : ""); var cnt = (t.id === "overview" || t.id === "analyses") ? "" : ' <span class="cnt">' + tabCount(t) + "</span>";
+  function renderTabs() { tabsEl.innerHTML = ""; TABS.forEach(function (t) { if (t.edit && !invEditable) return; var b = document.createElement("button");
+    b.className = "tab" + (S.tab === t.id ? " active" : ""); var cnt = (t.id === "overview" || t.id === "analyses" || t.edit) ? "" : ' <span class="cnt">' + tabCount(t) + "</span>";
     b.innerHTML = svg(t.ic) + "<span>" + t.label + "</span>" + cnt; b.onclick = function () { S.tab = t.id; scrollTo(0, 0); render(); }; tabsEl.appendChild(b); }); }
 
   // Overview
@@ -759,12 +775,96 @@ DASHBOARD_PAGE = r"""<!DOCTYPE html>
   }
 
   var pf = false; function scheduleRender() { if (pf) return; pf = true; requestAnimationFrame(function () { pf = false; render(); }); }
-  function render() { renderTabs(); writeURL(); var t = tabDef(S.tab); if (t.id === "overview") renderOverview(); else if (t.id === "analyses") renderAnalyses(); else renderFeed(t); }
+  function render() { renderTabs(); var t = tabDef(S.tab); if (t.edit && !invEditable) { S.tab = "overview"; t = tabDef("overview"); } writeURL(); if (t.id === "overview") renderOverview(); else if (t.id === "analyses") renderAnalyses(); else if (t.id === "inventory") renderInventory(); else renderFeed(t); }
 
   var qs = new URLSearchParams(location.search), token = qs.get("token"), tokenQ = token ? "?token=" + encodeURIComponent(token) : "";
   function withToken(p) { return p + (token ? (p.indexOf("?") === -1 ? "?" : "&") + "token=" + encodeURIComponent(token) : ""); }
   function pollStats() { fetch(withToken("/api/stats")).then(function (r) { return r.ok ? r.json() : null; }).then(function (s) { if (s) { stats = s; if (S.tab === "overview" && loaded) renderOverview(); } }).catch(function () {}); }
-  function loadMeta() { fetch(withToken("/api/meta")).then(function (r) { return r.ok ? r.json() : null; }).then(function (m) { if (!m) return; meta = m; invTerms = (m.inventory && m.inventory.terms) || []; invMode = (m.inventory && m.inventory.mode) || "highlight"; aiOn = !!(m.llm && m.llm.enabled && (m.llm.available !== false)); render(); }).catch(function () {}); }
+  function loadMeta() { fetch(withToken("/api/meta")).then(function (r) { return r.ok ? r.json() : null; }).then(function (m) { if (!m) return; meta = m; invTerms = (m.inventory && m.inventory.terms) || []; invMode = (m.inventory && m.inventory.mode) || "highlight"; invEditable = !!(m.inventory && m.inventory.editable); aiOn = !!(m.llm && m.llm.enabled && (m.llm.available !== false)); render(); }).catch(function () {}); }
+
+  // Inventory management (visible only when inventory.editable is on).
+  function loadInventory(cb) { fetch(withToken("/api/inventory")).then(function (r) { return r.ok ? r.json() : null; }).then(function (d) { if (d) invData = d; if (cb) cb(); }).catch(function () { if (cb) cb(); }); }
+  function invRowHTML(it) {
+    return '<tr><td><input type="checkbox" class="inv-en"' + (it.enabled ? " checked" : "") + '></td>' +
+      '<td><input class="inv-name" type="text" value="' + esc(it.name) + '"></td>' +
+      '<td><input class="inv-al" type="text" value="' + esc((it.aliases || []).join(", ")) + '" placeholder="alias1, alias2"></td>' +
+      '<td><button class="b inv-del" type="button">Remove</button></td></tr>';
+  }
+  function renderInventory() {
+    if (!invData) { view.innerHTML = panel("Inventory", "", "<p>Loading...</p>"); loadInventory(function () { if (S.tab === "inventory") renderInventory(); }); return; }
+    var items = invData.items || [], rows = "";
+    items.forEach(function (it) { rows += invRowHTML(it); });
+    var body =
+      '<div class="inv-bar">' +
+        '<label class="inv-g"><input type="checkbox" id="inv-enabled"' + (invData.enabled ? " checked" : "") + '> Inventory active</label>' +
+        '<label class="inv-g">Mode <select class="f" id="inv-mode"><option value="highlight"' + (invData.match_mode === "highlight" ? " selected" : "") + '>highlight</option><option value="filter"' + (invData.match_mode === "filter" ? " selected" : "") + '>filter</option></select></label>' +
+        '<input id="inv-search" class="inv-search" type="text" placeholder="Search inventory" value="' + esc(invQ) + '">' +
+      '</div>' +
+      '<table class="inv-t"><thead><tr><th>On</th><th>Name</th><th>Aliases (comma-separated)</th><th></th></tr></thead><tbody id="inv-body">' + rows + '</tbody></table>' +
+      '<div class="inv-actions"><button class="b" id="inv-addrow" type="button">+ Add item</button>' +
+      '<button class="b save" id="inv-save" type="button">Save changes</button>' +
+      '<span class="inv-status" id="inv-status"></span></div>' +
+      (invData.can_write ? "" : '<p class="inv-note">Read-only: editing needs inventory.editable: true in config and a dashboard token.</p>');
+    view.innerHTML = panel("Inventory management", items.length + " item(s)", body);
+    wireInventory();
+  }
+  function invApplyFilter() {
+    var body = document.getElementById("inv-body"); if (!body) return;
+    var q = invQ.toLowerCase(), trs = body.querySelectorAll("tr"), i;
+    for (i = 0; i < trs.length; i++) {
+      var nm = (trs[i].querySelector(".inv-name").value || "").toLowerCase();
+      var al = (trs[i].querySelector(".inv-al").value || "").toLowerCase();
+      trs[i].style.display = (!q || nm.indexOf(q) >= 0 || al.indexOf(q) >= 0) ? "" : "none";
+    }
+  }
+  function wireInventory() {
+    var body = document.getElementById("inv-body");
+    var writable = invData && invData.can_write;
+    var search = document.getElementById("inv-search");
+    if (search) search.oninput = function () { invQ = this.value; invApplyFilter(); };
+    invApplyFilter();
+    if (!writable) {
+      // Lock the controls when this dashboard cannot persist changes.
+      var inputs = view.querySelectorAll("#inv-body input, #inv-enabled, #inv-mode, #inv-addrow, #inv-save, .inv-del");
+      for (var i = 0; i < inputs.length; i++) inputs[i].disabled = true;
+      return;
+    }
+    body.addEventListener("click", function (e) { var t = e.target; while (t && t !== body && !(t.className && String(t.className).indexOf("inv-del") >= 0)) t = t.parentNode; if (t && t !== body) { var tr = t; while (tr && tr.tagName !== "TR") tr = tr.parentNode; if (tr) tr.parentNode.removeChild(tr); } });
+    var addBtn = document.getElementById("inv-addrow");
+    if (addBtn) addBtn.onclick = function () {
+      var tr = document.createElement("tr");
+      tr.innerHTML = '<td><input type="checkbox" class="inv-en" checked></td><td><input class="inv-name" type="text" value=""></td><td><input class="inv-al" type="text" value="" placeholder="alias1, alias2"></td><td><button class="b inv-del" type="button">Remove</button></td>';
+      body.appendChild(tr); tr.querySelector(".inv-name").focus();
+    };
+    var saveBtn = document.getElementById("inv-save");
+    if (saveBtn) saveBtn.onclick = saveInventory;
+  }
+  function collectInventory() {
+    var out = [], trs = document.querySelectorAll("#inv-body tr"), i;
+    for (i = 0; i < trs.length; i++) {
+      var name = (trs[i].querySelector(".inv-name").value || "").trim();
+      if (!name) continue;
+      var al = (trs[i].querySelector(".inv-al").value || "").split(",").map(function (s) { return s.trim(); }).filter(Boolean);
+      out.push({ name: name, enabled: trs[i].querySelector(".inv-en").checked, aliases: al });
+    }
+    return out;
+  }
+  function saveInventory() {
+    var status = document.getElementById("inv-status");
+    var payload = { items: collectInventory(), enabled: document.getElementById("inv-enabled").checked, match_mode: document.getElementById("inv-mode").value };
+    if (status) status.textContent = "Saving...";
+    fetch(withToken("/api/inventory"), { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) })
+      .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }, function () { return { ok: r.ok, j: {} }; }); })
+      .then(function (res) {
+        if (!res.ok) { if (status) status.textContent = "Error: " + (res.j.error || "save failed"); return; }
+        invData = res.j;
+        invTerms = []; invMode = invData.match_mode || "highlight";
+        (invData.items || []).forEach(function (it) { if (it.enabled) { invTerms.push(it.name); (it.aliases || []).forEach(function (a) { invTerms.push(a); }); } });
+        meta.inventory = { enabled: invData.enabled, mode: invMode, editable: invData.editable, terms: invTerms };
+        renderInventory();
+        toast("inventory saved");
+      }).catch(function () { if (status) status.textContent = "Error: network"; });
+  }
 
   readURL(); soundBtn.classList.toggle("on", S.sound); render();
   fetch(withToken("/api/events?limit=1000")).then(function (r) { return r.ok ? r.json() : { events: [] }; })

@@ -13,6 +13,7 @@ import typer
 from ruamel.yaml import YAML
 from colorama import init as colorama_init
 from .config import load_settings
+from .inventory import apply_to_block, normalize as inv_normalize
 from .main import run_once
 from .store import Store
 from . import __version__
@@ -377,6 +378,117 @@ def import_feeds(file: Path = typer.Argument(..., help="Path to CSV file (Name,U
 
     ysave(cfg_path, cfg)
     typer.echo(f"Import finished: {count} feeds added")
+
+
+# --------------------------------------------------------------------------- #
+# inventory (the names the dashboard highlights or filters on)
+# --------------------------------------------------------------------------- #
+def _inventory_block(cfg: dict) -> dict:
+    inv = cfg.setdefault("inventory", {})
+    if not isinstance(inv, dict):
+        raise typer.BadParameter("inventory config is malformed")
+    inv.setdefault("enabled", False)
+    inv.setdefault("match_mode", "highlight")
+    return inv
+
+
+def _find_item(items, name):
+    key = name.strip().lower()
+    for it in items:
+        if it["name"].lower() == key:
+            return it
+    return None
+
+
+@app.command("inventory-list")
+def inventory_list(config: Path = typer.Option(None)):
+    """List inventory items (the names the dashboard highlights or filters on)."""
+    cfg_path = config or (default_dir() / "config.yaml")
+    data = inv_normalize(yload(cfg_path).get("inventory"))
+    if not data["items"]:
+        typer.echo("Inventory is empty")
+        return
+    typer.echo(f"Inventory (enabled={data['enabled']}, mode={data['match_mode']}, "
+               f"editable={data['editable']}):")
+    for it in data["items"]:
+        mark = "x" if it["enabled"] else " "
+        extra = f"  aliases: {', '.join(it['aliases'])}" if it["aliases"] else ""
+        typer.echo(f"  [{mark}] {it['name']}{extra}")
+
+
+@app.command("inventory-add")
+def inventory_add(name: str = typer.Argument(..., help="Item name, e.g. Fortinet"),
+                  aliases: Optional[str] = typer.Option(None, help="comma-separated alternative keywords"),
+                  disabled: bool = typer.Option(False, "--disabled", help="Add in a disabled state"),
+                  config: Path = typer.Option(None)):
+    """Add an inventory item, or merge aliases/state into an existing one."""
+    cfg_path = config or (default_dir() / "config.yaml")
+    cfg = yload(cfg_path)
+    block = _inventory_block(cfg)
+    items = inv_normalize(block)["items"]
+    nm = name.strip()
+    if not nm:
+        raise typer.BadParameter("name must not be empty")
+    new_aliases = [a.strip() for a in (aliases.split(",") if aliases else []) if a.strip()]
+    found = _find_item(items, nm)
+    if found:
+        for a in new_aliases:
+            if a.lower() not in [x.lower() for x in found["aliases"]]:
+                found["aliases"].append(a)
+        found["enabled"] = not disabled
+        typer.echo(f"Updated: {found['name']}")
+    else:
+        items.append({"name": nm, "enabled": not disabled, "aliases": new_aliases})
+        typer.echo(f"Added: {nm}")
+    apply_to_block(block, items=items)
+    ysave(cfg_path, cfg)
+
+
+@app.command("inventory-remove")
+def inventory_remove(name: str = typer.Argument(..., help="Item name to remove"),
+                     config: Path = typer.Option(None)):
+    """Remove an inventory item by name."""
+    cfg_path = config or (default_dir() / "config.yaml")
+    cfg = yload(cfg_path)
+    block = _inventory_block(cfg)
+    items = inv_normalize(block)["items"]
+    key = name.strip().lower()
+    kept = [it for it in items if it["name"].lower() != key]
+    if len(kept) == len(items):
+        typer.echo("No matching item found")
+        return
+    apply_to_block(block, items=kept)
+    ysave(cfg_path, cfg)
+    typer.echo(f"Removed: {name.strip()}")
+
+
+def _inventory_set_enabled(name: str, enabled: bool, config: Optional[Path]):
+    cfg_path = config or (default_dir() / "config.yaml")
+    cfg = yload(cfg_path)
+    block = _inventory_block(cfg)
+    items = inv_normalize(block)["items"]
+    found = _find_item(items, name)
+    if not found:
+        typer.echo("No matching item found")
+        return
+    found["enabled"] = enabled
+    apply_to_block(block, items=items)
+    ysave(cfg_path, cfg)
+    typer.echo(f"{found['name']} {'enabled' if enabled else 'disabled'}")
+
+
+@app.command("inventory-enable")
+def inventory_enable(name: str = typer.Argument(..., help="Item name to enable"),
+                     config: Path = typer.Option(None)):
+    """Enable an inventory item."""
+    _inventory_set_enabled(name, True, config)
+
+
+@app.command("inventory-disable")
+def inventory_disable(name: str = typer.Argument(..., help="Item name to disable"),
+                      config: Path = typer.Option(None)):
+    """Disable an inventory item (kept in config, excluded from matching)."""
+    _inventory_set_enabled(name, False, config)
 
 
 @app.command()

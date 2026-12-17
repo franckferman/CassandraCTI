@@ -229,16 +229,27 @@ metrics:
 # Optional inventory match (web dashboard). OFF by default; when enabled, an
 # opt-in "Inventory" toggle appears in the feed tabs to filter/highlight only
 # the events that concern your tech/OS/vendor stack (title, summary and meta).
+#
+# A term can be a bare string, or a mapping with per-item enable/disable and
+# alternative keywords (aliases). Disabled items and their aliases are ignored
+# when matching. Manage this list from the CLI (`cassandra inventory-add`,
+# `inventory-remove`, `inventory-enable/disable`, `inventory-list`).
+#
+# editable: when true AND a dashboard token is set (CTI_WEB_TOKEN), an
+# "Inventory" management tab appears in the dashboard and can write this list
+# back to the config file live, with no restart. Keep it false for a dashboard
+# that is exposed to others; writes are always refused without a token.
 inventory:
   enabled: false
   match_mode: highlight
+  editable: false
   terms:
     - "Fortinet"
     - "Cisco"
-    - "VMware"
+    - { name: "VMware", aliases: ["ESXi", "vCenter"] }
     - "Microsoft"
     - "Ivanti"
-    - "Citrix"
+    - { name: "Citrix", enabled: false }
 
 # Optional LLM layer (web dashboard "AI brief" per event). OFF by default.
 # provider "auto" prefers a reachable local Ollama (free/private), else the

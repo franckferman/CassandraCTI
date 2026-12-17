@@ -30,15 +30,16 @@ class WebTransport:
     def __init__(self, host: str = "127.0.0.1", port: int = 8080,
                  token: Optional[str] = None, db_path: Optional[str] = None,
                  batching: dict | None = None, inventory: dict | None = None,
-                 llm: dict | None = None):
+                 llm: dict | None = None, config_path: str | None = None):
         self.host = host
         self.port = int(port)
         self.token = token
-        # Late-bound by run_once (DB path, inventory and llm config are resolved
-        # from the main settings after transports are built).
+        # Late-bound by run_once (DB path, inventory, llm config and the config
+        # file path are resolved from the main settings after transports are built).
         self.db_path = db_path
         self.inventory = inventory or {}
         self.llm = llm or {}
+        self.config_path = config_path
         self.batch_cfg = batching or {}
         self._server = None  # resolved lazily on first send
 
@@ -46,13 +47,15 @@ class WebTransport:
         if self._server is None:
             self._server = get_server(self.host, self.port, token=self.token,
                                       db_path=self.db_path, inventory=self.inventory,
-                                      llm_cfg=self.llm)
+                                      llm_cfg=self.llm, config_path=self.config_path)
         if self.db_path and not self._server.db_path:
             self._server.db_path = self.db_path
         if self.inventory and not self._server.inventory:
             self._server.inventory = self.inventory
         if self.llm and not self._server.llm_cfg:
             self._server.llm_cfg = self.llm
+        if self.config_path and not self._server.config_path:
+            self._server.config_path = self.config_path
         return self._server
 
     def ensure_started(self):

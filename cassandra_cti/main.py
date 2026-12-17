@@ -107,6 +107,9 @@ async def run_once(settings_path: str, connectors_path: str | None = None, only_
                     tr.inventory = settings.inventory
                 if not getattr(tr, "llm", None):
                     tr.llm = settings.llm
+                # Let the dashboard persist inventory edits back to this config.
+                if getattr(tr, "config_path", None) is None:
+                    tr.config_path = settings_path
                 # Bind now so the dashboard is reachable immediately (and serves
                 # history) rather than only after the first non-deduped event.
                 if hasattr(tr, "ensure_started"):

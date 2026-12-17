@@ -1574,7 +1574,14 @@ cassandra run --loop --web --web-port 9000 --web-host 0.0.0.0</code></pre>
       <pre><code>inventory:
   enabled: true
   match_mode: highlight    # highlight (show all, emphasize) | filter (show only matches)
-  terms: ["Fortinet", "Cisco", "VMware", "Microsoft", "Ivanti", "Citrix"]</code></pre>
+  editable: false          # true + a token: manage the list from the dashboard
+  terms:
+    - "Fortinet"
+    - "Cisco"
+    - { name: "VMware", aliases: ["ESXi", "vCenter"] }   # alternative keywords
+    - { name: "Citrix", enabled: false }                 # kept, excluded from matching</code></pre>
+      <p>A term is a bare string, or a mapping with per-item <code>enabled</code> and <code>aliases</code>; a disabled item and its aliases are ignored by the matcher. Manage the list from the CLI (<code>cassandra inventory-add</code>, <code>inventory-remove</code>, <code>inventory-enable</code>/<code>inventory-disable</code>, <code>inventory-list</code>), which rewrites <code>config.yaml</code> in place with comments preserved.</p>
+      <p>Set <code>editable: true</code> <strong>and</strong> a dashboard token (<code>CTI_WEB_TOKEN</code>) to get an <strong>Inventory</strong> tab in the dashboard with add/edit/remove, per-item enable, aliases and search; saving writes the config back and applies live, no restart. Writes are always refused without a token, so a read-only or exposed dashboard cannot be rewritten by an unauthenticated caller.</p>
     </div>
 
     <div class="doc-section" id="briefings">

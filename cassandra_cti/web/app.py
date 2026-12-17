@@ -22,6 +22,14 @@ from aiohttp import web
 
 from ..store import Store
 from ..llm import LLM, LLMError
+from ..inventory import (
+    InventoryError,
+    apply_to_block,
+    match_terms,
+    normalize as inv_normalize,
+    save_inventory,
+    validate_items,
+)
 from .page import DASHBOARD_PAGE
 
 log = logging.getLogger("cassandra-cti.web")
@@ -61,6 +69,7 @@ TOKEN_KEY = web.AppKey("token", Optional[str])
 STORE_KEY = web.AppKey("store", Optional[Store])
 INVENTORY_KEY = web.AppKey("inventory", dict)
 LLM_KEY = web.AppKey("llm", dict)
+CONFIG_PATH_KEY = web.AppKey("config_path", Optional[str])
 
 
 def _ct_eq(a: Optional[str], b: Optional[str]) -> bool:
@@ -81,13 +90,23 @@ def _check_auth(request: web.Request, token: Optional[str]) -> bool:
 
 
 def create_app(db_path: Optional[str], token: Optional[str], hub: DashboardHub,
-               inventory: Optional[dict] = None, llm_cfg: Optional[dict] = None) -> web.Application:
+               inventory: Optional[dict] = None, llm_cfg: Optional[dict] = None,
+               config_path: Optional[str] = None) -> web.Application:
     app = web.Application()
     app[HUB_KEY] = hub
     app[TOKEN_KEY] = token
     app[STORE_KEY] = Store(db_path) if db_path else None
     app[INVENTORY_KEY] = inventory or {}
     app[LLM_KEY] = llm_cfg or {}
+    app[CONFIG_PATH_KEY] = config_path
+
+    def _inventory_payload(inv: dict) -> dict:
+        # Structured view plus whether this dashboard can actually write it back:
+        # editing must be enabled in config, a token must be set (no unauthenticated
+        # writes), and the server must know where the config file lives.
+        data = inv_normalize(inv)
+        data["can_write"] = bool(data["editable"] and app[TOKEN_KEY] and app[CONFIG_PATH_KEY])
+        return data
 
     async def index(request: web.Request) -> web.Response:
         if not _check_auth(request, app[TOKEN_KEY]):
@@ -198,7 +217,8 @@ def create_app(db_path: Optional[str], token: Optional[str], hub: DashboardHub,
             "inventory": {
                 "enabled": bool(inv.get("enabled")),
                 "mode": inv.get("match_mode", "highlight"),
-                "terms": list(inv.get("terms", []) or []),
+                "editable": bool(inv.get("editable")),
+                "terms": match_terms(inv),
             },
             "llm": {"enabled": bool(llm_cfg.get("enabled"))},
         }
@@ -232,6 +252,55 @@ def create_app(db_path: Optional[str], token: Optional[str], hub: DashboardHub,
             log.warning("AI summarize failed: %s", e)
             return web.json_response({"error": f"{type(e).__name__}"}, status=502)
 
+    async def api_inventory_get(request: web.Request) -> web.Response:
+        if not _check_auth(request, app[TOKEN_KEY]):
+            raise web.HTTPUnauthorized(text="missing or invalid token")
+        return web.json_response(_inventory_payload(app[INVENTORY_KEY] or {}))
+
+    async def api_inventory_put(request: web.Request) -> web.Response:
+        if not _check_auth(request, app[TOKEN_KEY]):
+            raise web.HTTPUnauthorized(text="missing or invalid token")
+        inv = app[INVENTORY_KEY]
+        if inv is None:
+            inv = app[INVENTORY_KEY] = {}
+        # Writes are off unless the operator opted in, and never without a token:
+        # the dashboard can be exposed, so an unauthenticated caller must not be
+        # able to rewrite the config on disk.
+        if not inv.get("editable"):
+            return web.json_response(
+                {"error": "inventory editing is disabled (set inventory.editable: true)"},
+                status=403)
+        if not app[TOKEN_KEY]:
+            return web.json_response(
+                {"error": "inventory writes require a dashboard token (CTI_WEB_TOKEN)"},
+                status=403)
+        if not app[CONFIG_PATH_KEY]:
+            return web.json_response(
+                {"error": "server has no config path to persist to"}, status=503)
+        try:
+            payload = await request.json()
+        except Exception:
+            return web.json_response({"error": "invalid JSON body"}, status=400)
+        if not isinstance(payload, dict):
+            return web.json_response({"error": "body must be a JSON object"}, status=400)
+        enabled = payload.get("enabled")
+        if enabled is not None:
+            enabled = bool(enabled)
+        mode = payload.get("match_mode")
+        try:
+            items = validate_items(payload.get("items"))
+            # Persist first; only touch the in-memory block if the write succeeds,
+            # so a failed save never leaves memory and disk disagreeing.
+            save_inventory(app[CONFIG_PATH_KEY], items=items, enabled=enabled, match_mode=mode)
+        except InventoryError as e:
+            return web.json_response({"error": str(e)}, status=400)
+        except OSError as e:
+            log.warning("inventory save failed: %s", e)
+            return web.json_response({"error": "could not write config file"}, status=500)
+        # Reflect live so the dashboard picks it up without a restart.
+        apply_to_block(inv, items=items, enabled=enabled, match_mode=mode)
+        return web.json_response(_inventory_payload(inv))
+
     app.router.add_get("/", index)
     app.router.add_get("/api/events", api_events)
     app.router.add_get("/api/briefings", api_briefings)
@@ -240,6 +309,8 @@ def create_app(db_path: Optional[str], token: Optional[str], hub: DashboardHub,
     app.router.add_get("/api/stats", api_stats)
     app.router.add_get("/api/stream", api_stream)
     app.router.add_get("/api/meta", api_meta)
+    app.router.add_get("/api/inventory", api_inventory_get)
+    app.router.add_put("/api/inventory", api_inventory_put)
     app.router.add_post("/api/ai/summarize", api_ai_summarize)
     return app
 
@@ -249,13 +320,15 @@ class WebDashboardServer:
 
     def __init__(self, host: str = "127.0.0.1", port: int = 8080,
                  token: Optional[str] = None, db_path: Optional[str] = None,
-                 inventory: Optional[dict] = None, llm_cfg: Optional[dict] = None):
+                 inventory: Optional[dict] = None, llm_cfg: Optional[dict] = None,
+                 config_path: Optional[str] = None):
         self.host = host
         self.port = int(port)
         self.token = token
         self.db_path = db_path
         self.inventory = inventory or {}
         self.llm_cfg = llm_cfg or {}
+        self.config_path = config_path
         self.incoming: queue.SimpleQueue = queue.SimpleQueue()
         self.hub = DashboardHub()
         self._thread: Optional[threading.Thread] = None
@@ -278,7 +351,8 @@ class WebDashboardServer:
 
     async def _amain(self):
         app = create_app(self.db_path, self.token, self.hub,
-                         inventory=self.inventory, llm_cfg=self.llm_cfg)
+                         inventory=self.inventory, llm_cfg=self.llm_cfg,
+                         config_path=self.config_path)
         runner = web.AppRunner(app)
         await runner.setup()
         try:
@@ -308,14 +382,16 @@ _SERVERS_LOCK = threading.Lock()
 
 def get_server(host: str, port: int, token: Optional[str] = None,
                db_path: Optional[str] = None, inventory: Optional[dict] = None,
-               llm_cfg: Optional[dict] = None) -> WebDashboardServer:
+               llm_cfg: Optional[dict] = None,
+               config_path: Optional[str] = None) -> WebDashboardServer:
     """One server per (host, port) for the whole process, reused across runs."""
     key = (host, int(port))
     with _SERVERS_LOCK:
         srv = _SERVERS.get(key)
         if srv is None:
             srv = WebDashboardServer(host=host, port=port, token=token, db_path=db_path,
-                                     inventory=inventory, llm_cfg=llm_cfg)
+                                     inventory=inventory, llm_cfg=llm_cfg,
+                                     config_path=config_path)
             _SERVERS[key] = srv
         else:
             # Late binding: run_once resolves these after construction.
@@ -325,4 +401,6 @@ def get_server(host: str, port: int, token: Optional[str] = None,
                 srv.inventory = inventory
             if llm_cfg and not srv.llm_cfg:
                 srv.llm_cfg = llm_cfg
+            if config_path and not srv.config_path:
+                srv.config_path = config_path
         return srv

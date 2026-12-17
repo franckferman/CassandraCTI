@@ -97,10 +97,10 @@ def _free_port():
     return p
 
 
-def _serve(db_path=None, token=None, inventory=None, llm=None):
+def _serve(db_path=None, token=None, inventory=None, llm=None, config_path=None):
     port = _free_port()
     srv = get_server("127.0.0.1", port, token=token, db_path=db_path,
-                     inventory=inventory, llm_cfg=llm)
+                     inventory=inventory, llm_cfg=llm, config_path=config_path)
     srv.start()
     if not srv.running:  # pragma: no cover - bind failure on a busy host
         pytest.skip("could not bind an ephemeral port")
@@ -135,6 +135,19 @@ def _post(port, path, payload, token=None, timeout=5):
             return r.status, r.read().decode("utf-8")
     except urllib.error.HTTPError as e:
         return e.code, e.read().decode("utf-8")
+
+
+def _put(port, path, payload, token=None, timeout=5):
+    data = json.dumps(payload).encode("utf-8")
+    req = urllib.request.Request(f"http://127.0.0.1:{port}{path}", data=data, method="PUT",
+                                 headers={"Content-Type": "application/json"})
+    if token:
+        req.add_header("Authorization", f"Bearer {token}")
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            return r.status, json.loads(r.read().decode("utf-8"))
+    except urllib.error.HTTPError as e:
+        return e.code, json.loads(e.read().decode("utf-8"))
 
 
 def _sse(port, pusher, want=1, token=None, timeout=6):
@@ -355,6 +368,20 @@ def test_dashboard_page_has_analyses_tab_wired():
     assert "trendsPanel" in DASHBOARD_PAGE
 
 
+def test_dashboard_page_has_inventory_management_wired():
+    # The Inventory tab is edit-only (shown when inventory.editable), and is
+    # wired to the GET/PUT /api/inventory data path through renderInventory and
+    # saveInventory. A broken wire here would leave the management UI dead.
+    assert 'id: "inventory"' in DASHBOARD_PAGE and "edit: true" in DASHBOARD_PAGE
+    assert "function renderInventory" in DASHBOARD_PAGE
+    assert "function saveInventory" in DASHBOARD_PAGE
+    assert "function collectInventory" in DASHBOARD_PAGE
+    assert '"/api/inventory"' in DASHBOARD_PAGE
+    assert 'method: "PUT"' in DASHBOARD_PAGE
+    # The tab stays hidden unless the server reports the inventory as editable.
+    assert "t.edit && !invEditable" in DASHBOARD_PAGE
+
+
 def test_api_stats_categories_and_deliveries(tmp_path):
     db = str(tmp_path / "s.db")
     _seed(Store(db))
@@ -549,3 +576,97 @@ def test_run_once_routes_all_events_to_dashboard(tmp_path, monkeypatch):
     time.sleep(0.6)  # let the pump drain incoming -> hub
     seen = {item["source"] for item in list(tr._server.hub.recent)}
     assert {"ransomware.live", "cisa.kev", "abuse.ch"} <= seen
+
+
+# --------------------------------------------------------------------------- #
+# inventory management endpoints (GET/PUT /api/inventory)
+# --------------------------------------------------------------------------- #
+def _inv_cfg(tmp_path, editable=True):
+    """Write a config with an inventory block and return its path."""
+    cfg = tmp_path / "config.yaml"
+    cfg.write_text(
+        "schema_version: 1\n"
+        "inventory:\n"
+        "  enabled: true\n"
+        "  match_mode: highlight\n"
+        f"  editable: {'true' if editable else 'false'}\n"
+        "  terms:\n"
+        "    - \"Fortinet\"\n"
+        "    - { name: \"VMware\", aliases: [\"ESXi\"] }\n",
+        encoding="utf-8")
+    return cfg
+
+
+def test_api_inventory_get_returns_structured_view(tmp_path):
+    inv = {"enabled": True, "match_mode": "highlight", "editable": True,
+           "terms": ["Fortinet", {"name": "VMware", "aliases": ["ESXi"], "enabled": False}]}
+    srv, port = _serve(token="tok", inventory=inv, config_path=str(_inv_cfg(tmp_path)))
+    st, data = _jget(port, "/api/inventory", token="tok")
+    assert st == 200
+    assert data["editable"] is True and data["can_write"] is True
+    names = [it["name"] for it in data["items"]]
+    assert names == ["Fortinet", "VMware"]
+    vmware = data["items"][1]
+    assert vmware["enabled"] is False and vmware["aliases"] == ["ESXi"]
+
+
+def test_api_meta_flattens_active_terms_and_aliases(tmp_path):
+    inv = {"enabled": True, "match_mode": "filter", "editable": True,
+           "terms": [{"name": "VMware", "aliases": ["ESXi", "vCenter"]},
+                     {"name": "Citrix", "enabled": False}]}
+    srv, port = _serve(token="tok", inventory=inv, config_path=str(_inv_cfg(tmp_path)))
+    st, meta = _jget(port, "/api/meta", token="tok")
+    assert st == 200
+    # Active item plus its aliases are matched; the disabled item is excluded.
+    assert meta["inventory"]["terms"] == ["VMware", "ESXi", "vCenter"]
+    assert meta["inventory"]["editable"] is True
+    assert meta["inventory"]["mode"] == "filter"
+
+
+def test_api_inventory_put_persists_and_updates_live(tmp_path):
+    cfg = _inv_cfg(tmp_path)
+    inv = {"enabled": True, "match_mode": "highlight", "editable": True, "terms": ["Fortinet"]}
+    srv, port = _serve(token="tok", inventory=inv, config_path=str(cfg))
+    payload = {"enabled": True, "match_mode": "filter",
+               "items": [{"name": "Cisco", "enabled": True, "aliases": ["IOS XE"]},
+                         {"name": "Ivanti", "enabled": False, "aliases": []}]}
+    st, data = _put(port, "/api/inventory", payload, token="tok")
+    assert st == 200, data
+    assert [it["name"] for it in data["items"]] == ["Cisco", "Ivanti"]
+
+    # Persisted to disk (comment-preserving round trip via ruamel).
+    on_disk = yaml.safe_load(cfg.read_text(encoding="utf-8"))
+    assert on_disk["inventory"]["match_mode"] == "filter"
+    assert on_disk["inventory"]["editable"] is True  # operator control untouched
+    # Live in memory: /api/meta reflects the change with no restart.
+    _, meta = _jget(port, "/api/meta", token="tok")
+    assert meta["inventory"]["terms"] == ["Cisco", "IOS XE"]  # Ivanti disabled
+
+
+def test_api_inventory_put_refused_without_editable(tmp_path):
+    inv = {"enabled": True, "editable": False, "terms": ["Fortinet"]}
+    srv, port = _serve(token="tok", inventory=inv, config_path=str(_inv_cfg(tmp_path, editable=False)))
+    st, data = _put(port, "/api/inventory", {"items": [{"name": "X"}]}, token="tok")
+    assert st == 403 and "editing is disabled" in data["error"]
+
+
+def test_api_inventory_put_refused_without_token(tmp_path):
+    inv = {"enabled": True, "editable": True, "terms": ["Fortinet"]}
+    srv, port = _serve(token=None, inventory=inv, config_path=str(_inv_cfg(tmp_path)))
+    st, data = _put(port, "/api/inventory", {"items": [{"name": "X"}]})
+    assert st == 403 and "token" in data["error"]
+
+
+def test_api_inventory_put_rejects_duplicate_names(tmp_path):
+    inv = {"enabled": True, "editable": True, "terms": ["Fortinet"]}
+    srv, port = _serve(token="tok", inventory=inv, config_path=str(_inv_cfg(tmp_path)))
+    st, data = _put(port, "/api/inventory",
+                    {"items": [{"name": "Cisco"}, {"name": "cisco"}]}, token="tok")
+    assert st == 400 and "duplicate" in data["error"]
+
+
+def test_api_inventory_requires_auth(tmp_path):
+    inv = {"enabled": True, "editable": True, "terms": ["Fortinet"]}
+    srv, port = _serve(token="tok", inventory=inv, config_path=str(_inv_cfg(tmp_path)))
+    st, _ = _get(port, "/api/inventory")  # no token
+    assert st == 401

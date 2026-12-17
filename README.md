@@ -773,10 +773,27 @@ Both features are **off by default** and live in `config.yaml`. They only affect
 inventory:
   enabled: true
   match_mode: highlight        # highlight = show all, emphasize matches · filter = show only matches
-  terms: ["Fortinet", "Cisco", "VMware", "Microsoft", "Ivanti", "Citrix"]
+  editable: false              # when true + a token is set, manage the list from the dashboard
+  terms:
+    - "Fortinet"
+    - "Cisco"
+    - { name: "VMware", aliases: ["ESXi", "vCenter"] }   # alternative keywords
+    - { name: "Citrix", enabled: false }                 # kept, excluded from matching
 ```
 
-The dashboard's **INV** toggle then applies `match_mode`: `highlight` keeps every event but emphasizes the ones touching your stack; `filter` shows only those.
+Each term is a bare string, or a mapping with per-item `enabled` and `aliases`. A disabled item and its aliases are ignored by the matcher. The dashboard's **INV** toggle then applies `match_mode`: `highlight` keeps every event but emphasizes the ones touching your stack; `filter` shows only those.
+
+**Manage the inventory from the CLI** (writes `config.yaml` in place, comments preserved):
+
+```bash
+cassandra inventory-add Fortinet
+cassandra inventory-add VMware --aliases "ESXi, vCenter"
+cassandra inventory-disable Citrix
+cassandra inventory-remove Cisco
+cassandra inventory-list
+```
+
+**Manage it from the dashboard**: set `editable: true` **and** a dashboard token (`CTI_WEB_TOKEN`), and an **Inventory** tab appears with add/edit/remove, per-item enable, aliases and search. Saving writes the config back and applies live, no restart. Writes are always refused without a token, so a dashboard left read-only (or exposed) cannot be rewritten by an unauthenticated caller; in Docker, mount the config so edits persist across container restarts.
 
 **AI briefs**: a per-event, SOC-oriented summary generated on demand from the *AI brief* row action. Provider-agnostic and private-first: `auto` prefers a reachable local **Ollama** (free, offline), otherwise the first cloud key found in the environment (`ANTHROPIC_API_KEY` / `OPENAI_API_KEY` / `DEEPSEEK_API_KEY`).
 
@@ -1092,6 +1109,23 @@ Tags are pipe-separated: "cert|fr|alerts"
 ```bash
 cassandra import-feeds feeds.csv
 ```
+
+---
+
+### `cassandra inventory-*`
+
+Manage the dashboard inventory (the names the **INV** toggle highlights or filters on). Writes `config.yaml` in place, preserving comments.
+
+```bash
+cassandra inventory-add Fortinet                        # add (or re-enable) an item
+cassandra inventory-add VMware --aliases "ESXi, vCenter" # with alternative keywords
+cassandra inventory-add Citrix --disabled               # kept, excluded from matching
+cassandra inventory-disable Citrix                      # toggle off (inventory-enable to re-arm)
+cassandra inventory-remove Cisco                        # drop an item
+cassandra inventory-list                                # show the current inventory
+```
+
+The same list is editable from the dashboard when `inventory.editable: true` and a token is set (see [Inventory & AI briefs](#inventory--ai-briefs-optional)).
 
 ---
 
