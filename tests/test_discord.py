@@ -7,16 +7,16 @@ from cassandra_cti.models import Event
 from cassandra_cti.transports.discord import DiscordTransport
 
 
-def _t(**kw):
+def _t(**kw) -> DiscordTransport:
     kw.setdefault("throttle_ms", 0)
     return DiscordTransport(webhook_url="https://discord.test/api/webhooks/1/secrettoken", **kw)
 
 
-def _capture(tr):
+def _capture(tr: DiscordTransport) -> dict:
     """Replace the instance _post with a capturing no-op (fully offline)."""
     box = {}
 
-    async def fake_post(payload) -> None:
+    async def fake_post(payload: dict) -> None:
         box["payload"] = payload
 
     tr._post = fake_post
@@ -27,7 +27,7 @@ def test_dry_run_prints_and_skips_post(capsys: pytest.CaptureFixture[str], monke
     monkeypatch.setenv("CTI_DRY_RUN", "1")
     tr = _t()
 
-    async def boom(payload) -> None:
+    async def boom(payload: dict) -> None:
         raise AssertionError("_post must not be called during dry run")
 
     tr._post = boom

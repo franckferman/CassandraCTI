@@ -6,7 +6,7 @@ from cassandra_cti.models import Event
 from cassandra_cti.transports.signal import SignalTransport
 
 
-def _t(**kw):
+def _t(**kw) -> SignalTransport:
     kw.setdefault("throttle_ms", 0)
     kw.setdefault("emojis", False)
     kw.setdefault("api_url", "http://localhost:8080")
@@ -15,10 +15,10 @@ def _t(**kw):
     return SignalTransport(**kw)
 
 
-def _capture(tr):
+def _capture(tr: SignalTransport) -> dict:
     box = {}
 
-    async def fake_post(payload) -> None:
+    async def fake_post(payload: dict) -> None:
         box["payload"] = payload
 
     tr._post = fake_post
@@ -30,7 +30,7 @@ def test_dry_run_prints_and_skips_post(capsys: pytest.CaptureFixture[str]) -> No
     import os
     os.environ["CTI_DRY_RUN"] = "1"
 
-    async def boom(payload) -> None:
+    async def boom(payload: dict) -> None:
         raise AssertionError("_post must not be called during dry run")
 
     tr._post = boom
@@ -59,7 +59,7 @@ def test_recipients_accepts_comma_string() -> None:
     ["group.AAA="],                          # group only
     ["+33611111111", "group.AAA="],          # both
 ])
-def test_recipients_number_group_or_both(recips) -> None:
+def test_recipients_number_group_or_both(recips: list[str]) -> None:
     tr = _t(recipients=recips)
     box = _capture(tr)
     asyncio.run(tr.send([Event(source="s", title="t", summary="b")]))
@@ -93,6 +93,6 @@ def test_text_mode_only_when_set() -> None:
     {"api_url": "http://x", "number": "", "recipients": ["+2"]},
     {"api_url": "http://x", "number": "+1", "recipients": []},
 ])
-def test_missing_config_raises(kw) -> None:
+def test_missing_config_raises(kw: dict) -> None:
     with pytest.raises(ValueError):
         SignalTransport(**kw)

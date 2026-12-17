@@ -1,4 +1,5 @@
 import asyncio
+from email.message import EmailMessage
 
 import pytest
 
@@ -7,7 +8,7 @@ from cassandra_cti.transports import build_transport
 from cassandra_cti.transports.smtp import SMTPTransport
 
 
-def _t(**kw):
+def _t(**kw) -> SMTPTransport:
     params = dict(host="smtp.example.com", to_addrs="soc@example.com")
     params.update(kw)
     return SMTPTransport(**params)
@@ -60,7 +61,7 @@ def test_dry_run_prints_and_skips_send(capsys: pytest.CaptureFixture[str], monke
     monkeypatch.setenv("CTI_DRY_RUN", "1")
     tr = _t()
 
-    def _boom(msg) -> None:
+    def _boom(msg: EmailMessage) -> None:
         raise AssertionError("must not send in dry-run")
 
     tr._send_sync = _boom

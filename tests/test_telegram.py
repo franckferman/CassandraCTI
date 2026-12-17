@@ -6,7 +6,7 @@ from cassandra_cti.transports.telegram import TelegramTransport
 import pytest
 
 
-def _t(**kw):
+def _t(**kw) -> TelegramTransport:
     return TelegramTransport(bot_token="123:abc", chat_id="@chan", **kw)
 
 

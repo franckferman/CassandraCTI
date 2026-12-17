@@ -10,7 +10,7 @@ with open(os.path.join(ROOT, "templates", "telegram_domains.j2"), encoding="utf-
     DOMAINS_TPL = _f.read()
 
 
-def _render(raw, url=None, title="Victim by Group"):
+def _render(raw: dict, url: str | None = None, title: str = "Victim by Group") -> str:
     tr = TelegramTransport(bot_token="x", chat_id="@x", emojis=False)
     ev = Event(source="ransomware.live", title=title, url=url, raw=raw)
     return tr._render([ev], template_text=TPL)
@@ -41,7 +41,7 @@ def test_ransomware_template_escapes_html() -> None:
     assert "x &amp; y" in text
 
 
-def _render_domains(raw, summary="", url=None):
+def _render_domains(raw: dict, summary: str = "", url: str | None = None) -> str:
     tr = TelegramTransport(bot_token="x", chat_id="@x", emojis=False)
     ev = Event(source="red.flag.domains", title="Red Flag Domains", url=url,
                summary=summary, raw=raw)

@@ -6,16 +6,16 @@ from cassandra_cti.models import Event
 from cassandra_cti.transports.teams import TeamsTransport
 
 
-def _t(**kw):
+def _t(**kw) -> TeamsTransport:
     kw.setdefault("throttle_ms", 0)
     return TeamsTransport(webhook_url="https://teams.test/webhook/secrettoken", **kw)
 
 
-def _capture(tr):
+def _capture(tr: TeamsTransport) -> dict:
     """Replace the instance _post with a capturing no-op (fully offline)."""
     box = {}
 
-    async def fake_post(payload) -> None:
+    async def fake_post(payload: dict) -> None:
         box["payload"] = payload
 
     tr._post = fake_post
@@ -26,7 +26,7 @@ def test_dry_run_prints_and_skips_post(capsys: pytest.CaptureFixture[str], monke
     monkeypatch.setenv("CTI_DRY_RUN", "1")
     tr = _t()
 
-    async def boom(payload) -> None:
+    async def boom(payload: dict) -> None:
         raise AssertionError("_post must not be called during dry run")
 
     tr._post = boom
@@ -79,7 +79,7 @@ def test_429_is_retried_and_honours_retry_after(monkeypatch: pytest.MonkeyPatch)
 
     slept = []
 
-    async def fake_sleep(seconds, *args, **kwargs) -> None:
+    async def fake_sleep(seconds: float, *args, **kwargs) -> None:
         slept.append(seconds)
 
     monkeypatch.setattr(asyncio, "sleep", fake_sleep)
@@ -90,17 +90,17 @@ def test_429_is_retried_and_honours_retry_after(monkeypatch: pytest.MonkeyPatch)
         status = 429
         headers = {"Retry-After": "3"}
 
-        async def __aenter__(self):
+        async def __aenter__(self) -> "FakeResp":
             return self
 
-        async def __aexit__(self, *args):
+        async def __aexit__(self, *args) -> bool:
             return False
 
-        async def text(self):
+        async def text(self) -> str:
             return "rate limited"
 
     class FakeSession:
-        def post(self, *args, **kwargs):
+        def post(self, *args, **kwargs) -> "FakeResp":
             calls["n"] += 1
             return FakeResp()
 
