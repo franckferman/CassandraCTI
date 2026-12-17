@@ -143,11 +143,16 @@ def _put(port, path, payload, token=None, timeout=5):
                                  headers={"Content-Type": "application/json"})
     if token:
         req.add_header("Authorization", f"Bearer {token}")
+    def _parse(code, raw):
+        try:
+            return code, json.loads(raw)
+        except ValueError:
+            return code, {"error": raw}   # plain-text bodies (e.g. the 401 auth error)
     try:
         with urllib.request.urlopen(req, timeout=timeout) as r:
-            return r.status, json.loads(r.read().decode("utf-8"))
+            return _parse(r.status, r.read().decode("utf-8"))
     except urllib.error.HTTPError as e:
-        return e.code, json.loads(e.read().decode("utf-8"))
+        return _parse(e.code, e.read().decode("utf-8"))
 
 
 def _sse(port, pusher, want=1, token=None, timeout=6):
@@ -650,11 +655,25 @@ def test_api_inventory_put_refused_without_editable(tmp_path):
     assert st == 403 and "editing is disabled" in data["error"]
 
 
-def test_api_inventory_put_refused_without_token(tmp_path):
+def test_api_inventory_put_open_when_no_token_configured(tmp_path):
+    # Uniform with the rest of the dashboard: no token set means the operator
+    # left it open, so an editable inventory can be written without a token.
+    cfg = _inv_cfg(tmp_path)
     inv = {"enabled": True, "editable": True, "terms": ["Fortinet"]}
-    srv, port = _serve(token=None, inventory=inv, config_path=str(_inv_cfg(tmp_path)))
-    st, data = _put(port, "/api/inventory", {"items": [{"name": "X"}]})
-    assert st == 403 and "token" in data["error"]
+    srv, port = _serve(token=None, inventory=inv, config_path=str(cfg))
+    st, data = _put(port, "/api/inventory", {"items": [{"name": "Cisco"}]})
+    assert st == 200, data
+    assert [it["name"] for it in data["items"]] == ["Cisco"]
+
+
+def test_api_inventory_put_requires_token_when_one_is_set(tmp_path):
+    # When a token IS configured it is enforced on writes, like every endpoint.
+    inv = {"enabled": True, "editable": True, "terms": ["Fortinet"]}
+    srv, port = _serve(token="tok", inventory=inv, config_path=str(_inv_cfg(tmp_path)))
+    st, _ = _put(port, "/api/inventory", {"items": [{"name": "X"}]})  # no token sent
+    assert st == 401
+    st2, data = _put(port, "/api/inventory", {"items": [{"name": "X"}]}, token="tok")
+    assert st2 == 200, data
 
 
 def test_api_inventory_put_rejects_duplicate_names(tmp_path):
@@ -670,3 +689,45 @@ def test_api_inventory_requires_auth(tmp_path):
     srv, port = _serve(token="tok", inventory=inv, config_path=str(_inv_cfg(tmp_path)))
     st, _ = _get(port, "/api/inventory")  # no token
     assert st == 401
+
+
+def test_run_inventory_edit_flag_overrides_editable(tmp_path, monkeypatch):
+    """`cassandra run --inventory-edit` sets CTI_INVENTORY_EDIT; run_once must
+    apply it over inventory.editable from config, without persisting it."""
+    import cassandra_cti.main as main
+    from cassandra_cti.config import RouteDef, TransportDef
+
+    port = _free_port()
+    cfg = tmp_path / "config.yaml"
+    cfg.write_text(yaml.safe_dump({
+        "schema_version": 1, "sources": {}, "transports": {}, "routes": [],
+        "store": {"sqlite_path": "pipe.db"}, "metrics": {"enabled": False},
+        # editable is false in the file; the flag should flip it on at runtime.
+        "inventory": {"enabled": True, "editable": False, "terms": ["ACME"]},
+        "llm": {"enabled": False},
+    }))
+
+    built = {}
+
+    def fake_build_transport(ttype, params):
+        tr = WebTransport(host="127.0.0.1", port=port)
+        built["web"] = tr
+        return tr
+
+    async def fake_build_sources(_cfg):
+        return []
+
+    monkeypatch.setattr(main, "build_transport", fake_build_transport)
+    monkeypatch.setattr(main, "build_sources", fake_build_sources)
+    monkeypatch.delenv("CTI_DRY_RUN", raising=False)
+    monkeypatch.setenv("CTI_INVENTORY_EDIT", "1")
+
+    extra_t = [TransportDef(id="web-dashboard", type="web",
+                            params={"host": "127.0.0.1", "port": port})]
+    extra_r = [RouteDef(name="web-dashboard", include_regex=".", transports=["web-dashboard"])]
+    asyncio.run(main.run_once(str(cfg), extra_transports=extra_t, extra_routes=extra_r))
+
+    tr = built["web"]
+    assert tr.inventory.get("editable") is True            # runtime override applied
+    on_disk = yaml.safe_load(cfg.read_text(encoding="utf-8"))
+    assert on_disk["inventory"]["editable"] is False       # file left untouched

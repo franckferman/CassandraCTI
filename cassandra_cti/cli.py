@@ -1002,7 +1002,8 @@ def _is_loopback_host(host: str) -> bool:
 def _do_run(cfg: str, cx: str, only, loop: bool, interval: int,
             web: bool, web_host: str, web_port: int,
             dry_run: bool = False, verbose: bool = False,
-            since: Optional[str] = None, no_dedupe: bool = False) -> None:
+            since: Optional[str] = None, no_dedupe: bool = False,
+            inventory_edit: Optional[bool] = None) -> None:
     """Core collect/serve loop, shared by `run` and `quickstart`.
 
     Kept separate from the Typer command so it can be called with plain Python
@@ -1017,6 +1018,9 @@ def _do_run(cfg: str, cx: str, only, loop: bool, interval: int,
         os.environ["CTI_SINCE"] = since
     if no_dedupe:
         os.environ["CTI_NO_DEDUPE"] = "1"
+    if inventory_edit is not None:
+        # Runtime override of inventory.editable for this launch (not persisted).
+        os.environ["CTI_INVENTORY_EDIT"] = "1" if inventory_edit else "0"
 
     extra_transports = extra_routes = None
     if web:
@@ -1068,7 +1072,11 @@ def run(config: Path = typer.Option(None), connectors: Path = typer.Option(None)
         interval: int = typer.Option(300, help="Seconds between collections in loop mode"),
         web: bool = typer.Option(False, "--web", help="Serve the live web dashboard (implies --loop)"),
         web_host: str = typer.Option("127.0.0.1", "--web-host", help="Dashboard bind address"),
-        web_port: int = typer.Option(8080, "--web-port", help="Dashboard port")):
+        web_port: int = typer.Option(8080, "--web-port", help="Dashboard port"),
+        inventory_edit: Optional[bool] = typer.Option(
+            None, "--inventory-edit/--no-inventory-edit",
+            help="Enable/disable the dashboard Inventory management tab for this run "
+                 "(overrides inventory.editable in config; not persisted)")):
     """Collect from enabled sources and deliver to routed transports.
 
     Examples:
@@ -1083,7 +1091,8 @@ def run(config: Path = typer.Option(None), connectors: Path = typer.Option(None)
     only = sources.split(",") if sources else None
     _do_run(cfg, cx, only, loop=loop, interval=interval, web=web,
             web_host=web_host, web_port=web_port, dry_run=dry_run,
-            verbose=verbose, since=since, no_dedupe=no_dedupe)
+            verbose=verbose, since=since, no_dedupe=no_dedupe,
+            inventory_edit=inventory_edit)
 
 
 @app.command("backfill")

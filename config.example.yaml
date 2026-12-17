@@ -235,10 +235,11 @@ metrics:
 # when matching. Manage this list from the CLI (`cassandra inventory-add`,
 # `inventory-remove`, `inventory-enable/disable`, `inventory-list`).
 #
-# editable: when true AND a dashboard token is set (CTI_WEB_TOKEN), an
-# "Inventory" management tab appears in the dashboard and can write this list
-# back to the config file live, with no restart. Keep it false for a dashboard
-# that is exposed to others; writes are always refused without a token.
+# editable: when true, an "Inventory" management tab appears in the dashboard
+# and can write this list back to the config file live, with no restart (off by
+# default). Authentication is uniform with the rest of the dashboard: open on
+# localhost, or set a token (CTI_WEB_TOKEN) to require it everywhere, writes
+# included. `cassandra run --inventory-edit` toggles this for a single launch.
 inventory:
   enabled: false
   match_mode: highlight

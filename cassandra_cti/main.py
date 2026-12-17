@@ -105,6 +105,13 @@ async def run_once(settings_path: str, connectors_path: str | None = None, only_
                     tr.db_path = db_path
                 if not getattr(tr, "inventory", None):
                     tr.inventory = settings.inventory
+                # `run --inventory-edit/--no-inventory-edit` overrides editable for
+                # this launch only (never written back to disk). Copy first so the
+                # settings object is left untouched.
+                edit_override = os.environ.get("CTI_INVENTORY_EDIT")
+                if edit_override is not None and getattr(tr, "inventory", None) is not None:
+                    tr.inventory = dict(tr.inventory)
+                    tr.inventory["editable"] = edit_override == "1"
                 if not getattr(tr, "llm", None):
                     tr.llm = settings.llm
                 # Let the dashboard persist inventory edits back to this config.

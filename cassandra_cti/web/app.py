@@ -102,10 +102,12 @@ def create_app(db_path: Optional[str], token: Optional[str], hub: DashboardHub,
 
     def _inventory_payload(inv: dict) -> dict:
         # Structured view plus whether this dashboard can actually write it back:
-        # editing must be enabled in config, a token must be set (no unauthenticated
-        # writes), and the server must know where the config file lives.
+        # editing must be enabled in config and the server must know where the
+        # config file lives. Authentication follows the dashboard's own token
+        # (uniform with every other endpoint): open when no token is set, required
+        # when one is, so the operator makes that call once for the whole surface.
         data = inv_normalize(inv)
-        data["can_write"] = bool(data["editable"] and app[TOKEN_KEY] and app[CONFIG_PATH_KEY])
+        data["can_write"] = bool(data["editable"] and app[CONFIG_PATH_KEY])
         return data
 
     async def index(request: web.Request) -> web.Response:
@@ -263,16 +265,13 @@ def create_app(db_path: Optional[str], token: Optional[str], hub: DashboardHub,
         inv = app[INVENTORY_KEY]
         if inv is None:
             inv = app[INVENTORY_KEY] = {}
-        # Writes are off unless the operator opted in, and never without a token:
-        # the dashboard can be exposed, so an unauthenticated caller must not be
-        # able to rewrite the config on disk.
+        # Writes are off unless the operator opted in with inventory.editable.
+        # Beyond that, auth is uniform with the rest of the dashboard: if a token
+        # is set it is already enforced by _check_auth above; if none is set the
+        # operator has deliberately left the dashboard open (same as reads).
         if not inv.get("editable"):
             return web.json_response(
                 {"error": "inventory editing is disabled (set inventory.editable: true)"},
-                status=403)
-        if not app[TOKEN_KEY]:
-            return web.json_response(
-                {"error": "inventory writes require a dashboard token (CTI_WEB_TOKEN)"},
                 status=403)
         if not app[CONFIG_PATH_KEY]:
             return web.json_response(

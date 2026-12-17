@@ -773,7 +773,7 @@ Both features are **off by default** and live in `config.yaml`. They only affect
 inventory:
   enabled: true
   match_mode: highlight        # highlight = show all, emphasize matches · filter = show only matches
-  editable: false              # when true + a token is set, manage the list from the dashboard
+  editable: false              # when true, manage this list from the dashboard (and the CLI)
   terms:
     - "Fortinet"
     - "Cisco"
@@ -793,7 +793,7 @@ cassandra inventory-remove Cisco
 cassandra inventory-list
 ```
 
-**Manage it from the dashboard**: set `editable: true` **and** a dashboard token (`CTI_WEB_TOKEN`), and an **Inventory** tab appears with add/edit/remove, per-item enable, aliases and search. Saving writes the config back and applies live, no restart. Writes are always refused without a token, so a dashboard left read-only (or exposed) cannot be rewritten by an unauthenticated caller; in Docker, mount the config so edits persist across container restarts.
+**Manage it from the dashboard**: set `inventory.editable: true` (or pass `cassandra run --inventory-edit` for a single launch), and an **Inventory** tab appears with add/edit/remove, per-item enable, aliases and search. Saving writes the config back and applies live, no restart. Authentication is uniform with the rest of the dashboard: it is open on localhost by default, and setting a token (`CTI_WEB_TOKEN`) requires it everywhere, writes included, so it is your call whether an exposed dashboard is writable. In Docker, mount the config so edits persist across container restarts.
 
 **AI briefs**: a per-event, SOC-oriented summary generated on demand from the *AI brief* row action. Provider-agnostic and private-first: `auto` prefers a reachable local **Ollama** (free, offline), otherwise the first cloud key found in the environment (`ANTHROPIC_API_KEY` / `OPENAI_API_KEY` / `DEEPSEEK_API_KEY`).
 
@@ -1040,6 +1040,8 @@ Options:
   --web               Serve the live web dashboard (implies --loop)
   --web-host TEXT     Dashboard bind address (default: 127.0.0.1)
   --web-port INT      Dashboard port (default: 8080)
+  --inventory-edit    Enable the dashboard Inventory tab for this run
+                      (--no-inventory-edit to force off; overrides inventory.editable)
 ```
 
 **Examples:**
@@ -1125,7 +1127,7 @@ cassandra inventory-remove Cisco                        # drop an item
 cassandra inventory-list                                # show the current inventory
 ```
 
-The same list is editable from the dashboard when `inventory.editable: true` and a token is set (see [Inventory & AI briefs](#inventory--ai-briefs-optional)).
+The same list is editable from the dashboard when `inventory.editable: true` (or `cassandra run --inventory-edit`); authentication is uniform with the rest of the dashboard, so it is open on localhost and requires a token only if you set one. See [Inventory & AI briefs](#inventory--ai-briefs-optional).
 
 ---
 
