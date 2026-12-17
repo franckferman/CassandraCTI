@@ -1,6 +1,9 @@
 # CassandraCTI - Modular Cyber Threat Intelligence Aggregator
 # Copyright (C) 2025 Franck Ferman
 # main.py
+"""The ingest-and-deliver pipeline behind ``cassandra run``. Fetches every
+enabled source concurrently, filters and dedupes the events, routes them to the
+matching transports, records deliveries, then runs the optional LLM briefings."""
 from __future__ import annotations
 import os
 import re
@@ -11,7 +14,7 @@ import logging
 from collections import defaultdict
 from datetime import datetime, timezone
 from typing import Any, Dict, List
-from .config import load_settings
+from .config import RouteDef, TransportDef, load_settings
 from .store import Store
 from .sources import build_sources
 from .transports import build_transport
@@ -48,7 +51,8 @@ def _template_uses_events(tpl_text: str) -> bool:
         return False  # unparsable template: stay on the safe side, one event per card
 
 
-def _parse_since():
+def _parse_since() -> datetime | None:
+    """Parse the CTI_SINCE override into a UTC datetime, or None if unset or bad."""
     s = os.environ.get("CTI_SINCE")
     if not s:
         return None
@@ -69,7 +73,9 @@ def _tz_aware(dt: datetime) -> datetime:
 
 
 async def run_once(settings_path: str, connectors_path: str | None = None, only_sources: list[str] | None = None,
-                   extra_transports: list | None = None, extra_routes: list | None = None):
+                   extra_transports: list[TransportDef] | None = None,
+                   extra_routes: list[RouteDef] | None = None) -> None:
+    """Run one full ingest-filter-route-deliver cycle, then the briefings step."""
     settings = load_settings(settings_path, connectors_path)
 
     lvl = os.environ.get("CTI_LOGLEVEL") or settings.logging.get("level", "INFO")
@@ -136,12 +142,13 @@ async def run_once(settings_path: str, connectors_path: str | None = None, only_
 
     # Every source used to be fetched at once. With the shipped catalogue that is
     # over forty simultaneous DNS lookups and TLS handshakes, and a resolver that
-    # blinks answers EAI_AGAIN: the soak run lost Dark Reading, the LLM endpoint
+    # blinks answers EAI_AGAIN, so the soak run lost Dark Reading, the LLM endpoint
     # and the domain list that way, each looking like an unrelated outage.
     bound = int((getattr(settings, "scheduler", {}) or {}).get("max_concurrent_fetches", 10))
     gate = asyncio.Semaphore(max(1, bound))
 
-    async def _fetch(s):
+    async def _fetch(s: Any) -> List[Event]:
+        """Fetch one source under the concurrency gate, counting the outcome."""
         try:
             async with gate:
                 evs = await s.fetch()
@@ -178,7 +185,8 @@ async def run_once(settings_path: str, connectors_path: str | None = None, only_
     # Title filters (deny/allow lists + per-source cap)
     flt = settings.filters
 
-    def _compile_filters(patterns):
+    def _compile_filters(patterns: list[str] | None) -> list[re.Pattern[str]]:
+        """Compile title-filter regexes, logging and skipping invalid ones."""
         out = []
         for p in patterns or []:
             if not p:
@@ -203,7 +211,7 @@ async def run_once(settings_path: str, connectors_path: str | None = None, only_
             return True
         all_events = [e for e in all_events if _passes(e)]
 
-    # Newest first BEFORE the per-source cap: feeds are not all reverse-chronological
+    # Newest first BEFORE the per-source cap, because feeds are not all reverse-chronological
     # (CERT-FR lists its oldest alert first), so keeping the N first items of the feed
     # would keep the N oldest and, once they are marked delivered, never reach the
     # recent ones. Entries without a date are treated as most recent and keep their
@@ -211,7 +219,7 @@ async def run_once(settings_path: str, connectors_path: str | None = None, only_
     _EPOQUE = datetime(1970, 1, 1, tzinfo=timezone.utc)
     _FUTUR = datetime(9999, 12, 31, tzinfo=timezone.utc)
 
-    def _sort_date(e: Event, fallback):
+    def _sort_date(e: Event, fallback: datetime) -> datetime:
         return _tz_aware(e.published_at) if e.published_at else fallback
 
     if max_per_src > 0:
@@ -226,7 +234,7 @@ async def run_once(settings_path: str, connectors_path: str | None = None, only_
                 src_count[e.source] += 1
         all_events = capped
 
-    # Chronological order for delivery: the most recent item must arrive last in
+    # Chronological order for delivery, so the most recent item arrives last in
     # the channel, where a reader looks first.
     all_events.sort(key=lambda e: _sort_date(e, _EPOQUE))
 
@@ -236,9 +244,9 @@ async def run_once(settings_path: str, connectors_path: str | None = None, only_
 
     from .util import make_event_id
 
-    # Opt-in: an advisory republished under the same URL with a new title or body
+    # Opt-in. An advisory republished under the same URL with a new title or body
     # (CERT-FR "[MaJ]", CISA revisions) is delivered again instead of being silently
-    # deduplicated. Off by default: feeds that reword their excerpt would resend.
+    # deduplicated. Off by default, feeds that reword their excerpt would resend.
     resend_on_update = bool(settings.store.get("resend_on_update", False))
 
     queued: set = set()  # (transport_id, event_id) already scheduled this run
@@ -286,8 +294,8 @@ async def run_once(settings_path: str, connectors_path: str | None = None, only_
             # silently drop the rest of the chunk (marked delivered, never shown).
             # A template that really uses the `events` variable (batch_default.j2)
             # renders the whole chunk, so batching stays available for it. The
-            # variable is looked up by parsing the template: a substring match would
-            # be fooled by the word appearing in a comment.
+            # variable is looked up by parsing the template, since a substring match
+            # would be fooled by the word appearing in a comment.
             if tpl_text and not _template_uses_events(tpl_text):
                 max_items = 1
 
@@ -323,7 +331,7 @@ async def run_once(settings_path: str, connectors_path: str | None = None, only_
 
     log.info(f"Done. Sent {sent_total} events across routes: {len(to_send)}")
 
-    # Post-delivery: periodic LLM briefings recap what was just ingested,
+    # Post-delivery step, periodic LLM briefings recap what was just ingested,
     # prioritised, with links. No-op unless `briefings:` is configured.
     if getattr(settings, "briefings", None):
         try:
