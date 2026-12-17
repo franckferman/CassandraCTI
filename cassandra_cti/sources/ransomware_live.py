@@ -16,7 +16,7 @@ import re
 import os
 import socket
 from datetime import datetime, timedelta, timezone
-from typing import List, Optional
+from typing import Any, List, Optional
 
 import aiohttp
 
@@ -32,7 +32,7 @@ PRO_BASE = "https://api-pro.ransomware.live"
 _UA = "cassandra-cti/2.0"
 
 
-def _infostealer_summary(info) -> str:
+def _infostealer_summary(info: Any) -> str:
     """Human summary of ransomware.live's infostealer object, e.g.
     "15 users, 6 employees". Empty when it is missing or all-zero -- the API
     attaches the object even when it correlated nothing, so a bare truthiness
@@ -48,7 +48,7 @@ def _infostealer_summary(info) -> str:
     return ", ".join(parts)
 
 
-def _infostealer_stealers(info, top: int = 4) -> str:
+def _infostealer_stealers(info: Any, top: int = 4) -> str:
     """Top infostealer families for a victim, e.g. "Lumma (137), RedLine (132)".
     Read from ransomware.live's infostealer_stats breakdown; "" when absent."""
     if not isinstance(info, dict):
@@ -61,7 +61,7 @@ def _infostealer_stealers(info, top: int = 4) -> str:
     return ", ".join(f"{name} ({n})" for name, n in ranked[:top])
 
 
-def _parse_dt(value) -> Optional[datetime]:
+def _parse_dt(value: Any) -> Optional[datetime]:
     if not value:
         return None
     ds = str(value).strip().replace(" ", "T", 1)
@@ -83,10 +83,12 @@ def _parse_dt(value) -> Optional[datetime]:
 
 
 class RansomwareLive:
+    """Ransomware victim feed with a PRO/v2/posts/mirror fallback chain."""
+
     def __init__(self, url: str = POSTS_URL, lookback_days: int = 30,
                  api_key: str | None = None,
                  pro_base: str = PRO_BASE, v2_base: str = V2_BASE,
-                 mirror_path: str | None = None):
+                 mirror_path: str | None = None) -> None:
         self.url = url or POSTS_URL
         self.source = "ransomware.live"
         self.lookback_days = int(lookback_days)
@@ -103,7 +105,7 @@ class RansomwareLive:
         self._raw = None
 
     # -- HTTP -------------------------------------------------------------
-    async def _get_json(self, url: str, headers: dict | None = None):
+    async def _get_json(self, url: str, headers: dict | None = None) -> Any:
         conn = aiohttp.TCPConnector(family=socket.AF_INET, ssl=ssl_ctx())
         h = {"User-Agent": _UA, "Accept": "application/json"}
         h.update(headers or {})
@@ -151,7 +153,7 @@ class RansomwareLive:
             source=self.source,
             title=f"{victim} by {group}",
             # The ransomware.live page when the backend gives one. Never the leak
-            # site: the card labels this link "Source (ransomware.live)", and the
+            # site, because the card labels this link "Source (ransomware.live)", and the
             # posts.json backend carries no permalink, so that fallback used to
             # point a "Source" link at an onion address. The onion stays in raw,
             # where the template renders it as its own line.
@@ -165,7 +167,7 @@ class RansomwareLive:
             raw=canonical,
         )
 
-    def _normalize_all(self, records, backend: str) -> List[Event]:
+    def _normalize_all(self, records: Any, backend: str) -> List[Event]:
         out: List[Event] = []
         for r in records or []:
             if not isinstance(r, dict):
@@ -223,7 +225,7 @@ class RansomwareLive:
         except OSError as e:
             log.warning("ransomware: could not write the mirror %s: %r", self.mirror_path, e)
 
-    def _chain(self):
+    def _chain(self) -> list:
         chain = []
         if self.api_key:
             chain.append(("pro", self._fetch_pro))
@@ -234,6 +236,7 @@ class RansomwareLive:
         return chain
 
     async def fetch(self) -> List[Event]:
+        """Try each backend in order and return the first non-empty result."""
         last_err = None
         for name, backend in self._chain():
             try:

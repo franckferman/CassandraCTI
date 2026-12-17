@@ -10,7 +10,7 @@ a `file_date`. `item105` = "Material Cybersecurity Incident", `item801` = "Other
 Events".
 """
 from __future__ import annotations
-from typing import List
+from typing import Any, List
 
 from ..models import Event
 from .ransomware_live import _parse_dt
@@ -20,12 +20,14 @@ MAX_FORMS = 50
 
 
 class Ransomware8K(RwProSource):
+    """SEC 8-K cyber-incident filings from the ransomware.live PRO /8k feed."""
+
     source = "ransomware.8k"
 
     def _path(self) -> str:
         return "/8k"
 
-    def _normalize(self, data) -> List[Event]:
+    def _normalize(self, data: Any) -> List[Event]:
         forms = data.get("forms") if isinstance(data, dict) else data
         forms = sorted(forms or [], key=lambda f: str(f.get("file_date") or ""), reverse=True)
         out: List[Event] = []

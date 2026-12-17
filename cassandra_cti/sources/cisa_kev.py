@@ -1,9 +1,8 @@
 # CassandraCTI - Modular Cyber Threat Intelligence Aggregator
 # Copyright (C) 2025 Franck Ferman
 # sources/cisa_kev.py
-#
-# CISA Known Exploited Vulnerabilities (KEV) catalog. CVEs known to be
-# actively exploited in the wild. A single public JSON feed, no API key.
+"""CISA Known Exploited Vulnerabilities (KEV) catalog. CVEs known to be actively
+exploited in the wild, from a single public JSON feed with no API key."""
 from __future__ import annotations
 import json
 import socket
@@ -29,7 +28,7 @@ def _parse_date(s: str) -> Optional[datetime]:
 class CisaKev:
     """CISA KEV catalog as a source. Emits one Event per recently-added CVE."""
 
-    def __init__(self, url: str = _KEV_URL, lookback_days: int = 365, max_items: int = 80):
+    def __init__(self, url: str = _KEV_URL, lookback_days: int = 365, max_items: int = 80) -> None:
         self.url = url
         self.lookback_days = int(lookback_days)
         self.max_items = int(max_items)
@@ -46,6 +45,7 @@ class CisaKev:
                 return await read_capped(r)
 
     async def fetch(self) -> List[Event]:
+        """Download the KEV catalog and emit one Event per recent CVE."""
         try:
             raw = json.loads((await self._download()).decode("utf-8", "replace"))
         except Exception:

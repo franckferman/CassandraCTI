@@ -1,6 +1,8 @@
 # CassandraCTI - Modular Cyber Threat Intelligence Aggregator
 # Copyright (C) 2025 Franck Ferman
 # sources/__init__.py
+"""Build the enabled source objects from the `sources` config block. Each
+source exposes an async ``fetch() -> list[Event]`` the pipeline calls."""
 from __future__ import annotations
 from typing import Dict, Any
 from .rss import build_rss_sources
@@ -13,7 +15,8 @@ from .cisa_kev import CisaKev
 from .abusech import AbuseCh
 
 
-async def build_sources(cfg: Dict[str, Any]):
+async def build_sources(cfg: Dict[str, Any]) -> list:
+    """Instantiate every enabled source from the config, in a fixed order."""
     out = []
     scfg = cfg.get("sources", {})
     if scfg.get("rss", {}).get("enabled"):

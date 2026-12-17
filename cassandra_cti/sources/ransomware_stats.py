@@ -6,7 +6,7 @@ PRO-only. Emits ONE event summarising the tracker. Verified shape:
 Dedup identity includes the day (from last_update) so you get one digest per day.
 """
 from __future__ import annotations
-from typing import List
+from typing import Any, List
 
 from ..models import Event
 from .ransomware_live import _parse_dt
@@ -14,12 +14,14 @@ from .rwpro_base import RwProSource
 
 
 class RansomwareStats(RwProSource):
+    """Daily tracker digest from the ransomware.live PRO /stats feed."""
+
     source = "ransomware.stats"
 
     def _path(self) -> str:
         return "/stats"
 
-    def _normalize(self, data) -> List[Event]:
+    def _normalize(self, data: Any) -> List[Event]:
         if not isinstance(data, dict):
             return []
         st = data.get("stats") or {}

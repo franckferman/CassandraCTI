@@ -1,6 +1,8 @@
 # CassandraCTI - Modular Cyber Threat Intelligence Aggregator
 # Copyright (C) 2025 Franck Ferman
 # sources/rss.py
+"""RSS and Atom feed source. Fetches each configured feed with an honest user
+agent, parses it with feedparser, and tidies each entry into an Event."""
 from __future__ import annotations
 import logging
 import re
@@ -46,7 +48,8 @@ def resolve_user_agent(value: str | None) -> str:
 MAX_ENTRIES = 200
 
 
-def clean_html(html_txt) -> str:
+def clean_html(html_txt: str | None) -> str:
+    """Strip HTML to plain text, or empty string when there is nothing."""
     if not html_txt:
         return ""
     return BeautifulSoup(html_txt, "html.parser").get_text(separator=" ", strip=True)
@@ -80,8 +83,10 @@ def tidy_summary(text: str, max_len: int = 1500) -> str:
 
 
 class RSS:
+    """A single RSS or Atom feed as a source."""
+
     def __init__(self, name: str, url: str, tags: list[str] | None = None,
-                 user_agent: str | None = None):
+                 user_agent: str | None = None) -> None:
         self.name = name
         self.url = url
         self.tags = tags or []
@@ -102,7 +107,7 @@ class RSS:
                     raise RuntimeError(f"HTTP {r.status} fetching {self.url}")
                 return await read_capped(r)
 
-    def _entry_to_event(self, e) -> Event:
+    def _entry_to_event(self, e: Any) -> Event:
         title = getattr(e, "title", "(no title)")
         link = getattr(e, "link", None)
         summary = getattr(e, "summary", "")
@@ -128,6 +133,7 @@ class RSS:
                      published_at=dt, tags=self.tags, raw=dict(e))
 
     async def fetch(self) -> List[Event]:
+        """Download and parse the feed into Events, skipping bad entries."""
         # A hard failure (HTTP >=400, network) propagates so the pipeline counts
         # it as a fetch error; other feeds are unaffected (one source per feed).
         data = await self._download()
@@ -143,7 +149,7 @@ class RSS:
             try:
                 ev = self._entry_to_event(e)
                 # A truncated or malformed feed yields entries with neither title
-                # nor link: publishing them produces an empty "(no title)" card.
+                # nor link, and publishing them produces an empty "(no title)" card.
                 if not ev.url and ev.title in (None, "", "(no title)"):
                     log.warning("feed %s: entry without title and link, skipped", self.source)
                     continue
@@ -154,6 +160,7 @@ class RSS:
 
 
 def build_rss_sources(cfg: Dict[str, Any]) -> List[RSS]:
+    """Build an RSS source per configured feed, honoring per-feed overrides."""
     feeds = cfg.get("feeds", [])
     default_ua = cfg.get("user_agent")            # applies to every feed of this source
     return [RSS(name=f["name"], url=f["url"], tags=f.get("tags") or [],

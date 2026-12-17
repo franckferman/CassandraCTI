@@ -7,7 +7,7 @@ Items have NO article URL (only the victim `domain`), so events carry no link
 and dedup is per (source, victim).
 """
 from __future__ import annotations
-from typing import List
+from typing import Any, List
 
 from ..models import Event
 from .ransomware_live import _parse_dt
@@ -15,9 +15,12 @@ from .rwpro_base import PRO_BASE, RwProSource
 
 
 class RansomwarePress(RwProSource):
+    """Recent cyber-press news from the ransomware.live PRO /press/recent feed."""
+
     source = "ransomware.press"
 
-    def __init__(self, api_key=None, pro_base: str = PRO_BASE, country: str | None = None):
+    def __init__(self, api_key: str | None = None, pro_base: str = PRO_BASE,
+                 country: str | None = None) -> None:
         super().__init__(api_key=api_key, pro_base=pro_base)
         self.country = country
 
@@ -27,7 +30,7 @@ class RansomwarePress(RwProSource):
             p += f"?country={self.country}"
         return p
 
-    def _normalize(self, data) -> List[Event]:
+    def _normalize(self, data: Any) -> List[Event]:
         results = data.get("results") if isinstance(data, dict) else data
         out: List[Event] = []
         for item in results or []:

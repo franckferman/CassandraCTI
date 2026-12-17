@@ -1,19 +1,19 @@
 # CassandraCTI - Modular Cyber Threat Intelligence Aggregator
 # Copyright (C) 2025 Franck Ferman
 # sources/abusech.py
-#
-# abuse.ch malware-infrastructure IOCs. Two feeds:
-#   - Feodo Tracker  (botnet C2 IPs)     -- public, NO key required
-#   - ThreatFox      (mixed IOCs+family) -- requires a free Auth-Key
-# The whole source is optional; without a key only Feodo runs, and if the
-# source is disabled nothing is fetched at all.
+"""abuse.ch malware-infrastructure IOC feeds (Feodo Tracker, ThreatFox, URLhaus,
+MalwareBazaar).
+
+Feodo and URLhaus are public; ThreatFox and MalwareBazaar need a free Auth-Key.
+The whole source is optional, and without a key only the public feeds run.
+"""
 from __future__ import annotations
 import logging
 import csv
 import json
 import socket
 from datetime import datetime, timezone
-from typing import List, Optional
+from typing import Any, List, Optional
 
 import aiohttp
 
@@ -40,16 +40,18 @@ def _parse_dt(s: str) -> Optional[datetime]:
 
 
 class AbuseCh:
-    """abuse.ch IOC feeds (Feodo public + ThreatFox key-gated)."""
+    """abuse.ch IOC feeds, public (Feodo, URLhaus) plus key-gated (ThreatFox,
+    MalwareBazaar), selected by the `feeds` list."""
 
     def __init__(self, api_key: Optional[str] = None, feeds: Optional[List[str]] = None,
-                 max_items: int = 60):
+                 max_items: int = 60) -> None:
         self.api_key = (api_key or "").strip() or None
         self.feeds = [f.lower() for f in (feeds or ["feodo", "threatfox"])]
         self.max_items = int(max_items)
         self.source = "abuse.ch"
 
-    async def _get(self, url: str, *, method: str = "GET", headers=None, data=None) -> bytes:
+    async def _get(self, url: str, *, method: str = "GET",
+                   headers: Optional[dict] = None, data: Any = None) -> bytes:
         conn = aiohttp.TCPConnector(family=socket.AF_INET, ssl=ssl_ctx())
         h = {"User-Agent": _UA}
         h.update(headers or {})
@@ -70,7 +72,7 @@ class AbuseCh:
         if not isinstance(rows, list):
             return []
 
-        def _key(r):
+        def _key(r: dict) -> tuple:
             online = str(r.get("status")) == "online"
             when = _parse_dt(r.get("last_online") or "") or _parse_dt(r.get("first_seen") or "")
             return (online, when or datetime.min.replace(tzinfo=timezone.utc))
@@ -105,7 +107,7 @@ class AbuseCh:
 
     async def _threatfox(self) -> List[Event]:
         if not self.api_key:
-            # Requested in the config but key-gated: say so, otherwise half the
+            # Requested in the config but key-gated, so say so, otherwise half the
             # configured feeds are silently inactive.
             log.warning("abuse.ch: feed 'threatfox' requires a free Auth-Key (abusech.api_key), skipped")
             return []
@@ -217,6 +219,7 @@ class AbuseCh:
         return out
 
     async def fetch(self) -> List[Event]:
+        """Fetch each configured feed and round-robin interleave the results."""
         lists: List[List[Event]] = []
         if "feodo" in self.feeds:
             lists.append(await self._feodo())
