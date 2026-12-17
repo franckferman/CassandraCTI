@@ -20,7 +20,9 @@ import threading
 import time
 import urllib.error
 import urllib.request
+from collections.abc import Callable
 from datetime import datetime, timezone
+from typing import Any
 
 import yaml
 
@@ -41,7 +43,7 @@ FLAG = "\U0001F1FA\U0001F1F8"  # US flag, a functional country badge
 # -- Representative event per source kind -------------------------------------
 # One Event built the way its real source builds it, so the matrix tests what
 # actually reaches the dashboard, not a toy payload.
-def ev(kind):
+def ev(kind: str) -> Event:
     if kind == "ransomware":
         return Event(source="ransomware.live", title="ACME Corp by qilin",
                      url="https://www.ransomware.live/id/x", summary="leak",
@@ -82,7 +84,7 @@ def ev(kind):
 KINDS = ["ransomware", "vuln", "ioc", "redflag", "rss", "stats"]
 
 
-def _seed(store) -> None:
+def _seed(store: Store) -> None:
     for k in KINDS:
         e = ev(k)
         store.upsert_event(f"seed-{k}", e.source, e.url, e.title, e.summary, ISO,
@@ -91,7 +93,7 @@ def _seed(store) -> None:
 
 
 # -- Real-server harness (thread + ephemeral loopback socket) -----------------
-def _free_port():
+def _free_port() -> int:
     s = socket.socket()
     s.bind(("127.0.0.1", 0))
     p = s.getsockname()[1]
@@ -99,7 +101,9 @@ def _free_port():
     return p
 
 
-def _serve(db_path=None, token=None, inventory=None, llm=None, config_path=None):
+def _serve(db_path: str | None = None, token: str | None = None,
+           inventory: dict | None = None, llm: dict | None = None,
+           config_path: str | None = None) -> tuple:
     port = _free_port()
     srv = get_server("127.0.0.1", port, token=token, db_path=db_path,
                      inventory=inventory, llm_cfg=llm, config_path=config_path)
@@ -110,7 +114,7 @@ def _serve(db_path=None, token=None, inventory=None, llm=None, config_path=None)
     return srv, port
 
 
-def _get(port, path, token=None, timeout=5):
+def _get(port: int, path: str, token: str | None = None, timeout: int = 5) -> tuple[int, str]:
     req = urllib.request.Request(f"http://127.0.0.1:{port}{path}")
     if token:
         req.add_header("Authorization", f"Bearer {token}")
@@ -121,12 +125,12 @@ def _get(port, path, token=None, timeout=5):
         return e.code, e.read().decode("utf-8")
 
 
-def _jget(port, path, token=None):
+def _jget(port: int, path: str, token: str | None = None) -> tuple:
     st, body = _get(port, path, token)
     return st, json.loads(body)
 
 
-def _post(port, path, payload, token=None, timeout=5):
+def _post(port: int, path: str, payload: dict, token: str | None = None, timeout: int = 5) -> tuple[int, str]:
     data = json.dumps(payload).encode("utf-8")
     req = urllib.request.Request(f"http://127.0.0.1:{port}{path}", data=data, method="POST",
                                  headers={"Content-Type": "application/json"})
@@ -139,14 +143,14 @@ def _post(port, path, payload, token=None, timeout=5):
         return e.code, e.read().decode("utf-8")
 
 
-def _put(port, path, payload, token=None, timeout=5):
+def _put(port: int, path: str, payload: dict, token: str | None = None, timeout: int = 5) -> tuple:
     data = json.dumps(payload).encode("utf-8")
     req = urllib.request.Request(f"http://127.0.0.1:{port}{path}", data=data, method="PUT",
                                  headers={"Content-Type": "application/json"})
     if token:
         req.add_header("Authorization", f"Bearer {token}")
 
-    def _parse(code, raw):
+    def _parse(code: int, raw: str) -> tuple:
         try:
             return code, json.loads(raw)
         except ValueError:
@@ -158,7 +162,7 @@ def _put(port, path, payload, token=None, timeout=5):
         return _parse(e.code, e.read().decode("utf-8"))
 
 
-def _sse(port, pusher, want=1, token=None, timeout=6):
+def _sse(port: int, pusher: Callable, want: int = 1, token: str | None = None, timeout: int = 6) -> list:
     """Subscribe to /api/stream, run pusher() once subscribed, collect `want`
     data payloads. The read runs in a thread so the push can interleave."""
     got = []
@@ -462,7 +466,7 @@ def test_check_auth_token_edges() -> None:
     from cassandra_cti.web.app import _check_auth
 
     class _Req:
-        def __init__(self, auth=None, qtoken=None) -> None:
+        def __init__(self, auth: str | None = None, qtoken: str | None = None) -> None:
             self.headers = {} if auth is None else {"Authorization": auth}
             self.query = {} if qtoken is None else {"token": qtoken}
 
@@ -513,11 +517,11 @@ def test_page_guards_unsafe_link_schemes() -> None:
 
 # -- Full pipeline: run_once routes every event to the dashboard --------------
 class _FakePipelineSource:
-    def __init__(self, source, events) -> None:
+    def __init__(self, source: str, events: list[Event]) -> None:
         self.source = source
         self._events = events
 
-    async def fetch(self):
+    async def fetch(self) -> list[Event]:
         return list(self._events)
 
 
@@ -553,14 +557,14 @@ def test_run_once_routes_all_events_to_dashboard(tmp_path: Path, monkeypatch: py
         async def aclose(self) -> None:
             pass
 
-    def fake_build_transport(ttype, params):
+    def fake_build_transport(ttype: str, params: dict) -> Any:
         if ttype == "web":
             tr = WebTransport(host="127.0.0.1", port=port)
             built["web"] = tr
             return tr
         return _OtherTransport()
 
-    async def fake_build_sources(_cfg):
+    async def fake_build_sources(_cfg: dict) -> list:
         return [_FakePipelineSource("ransomware.live", [ev("ransomware")]),
                 _FakePipelineSource("cisa.kev", [ev("vuln")]),
                 _FakePipelineSource("abuse.ch", [ev("ioc")])]
@@ -589,7 +593,7 @@ def test_run_once_routes_all_events_to_dashboard(tmp_path: Path, monkeypatch: py
 # --------------------------------------------------------------------------- #
 # inventory management endpoints (GET/PUT /api/inventory)
 # --------------------------------------------------------------------------- #
-def _inv_cfg(tmp_path: Path, editable=True):
+def _inv_cfg(tmp_path: Path, editable: bool | None = True) -> Path:
     """Write a config with an inventory block and return its path. Pass
     editable=None to omit the key entirely (exercises the default)."""
     cfg = tmp_path / "config.yaml"
@@ -601,7 +605,7 @@ def _inv_cfg(tmp_path: Path, editable=True):
     return cfg
 
 
-def _put_with_host(port, path, payload, host_header, token=None, timeout=5):
+def _put_with_host(port: int, path: str, payload: dict, host_header: str, token: str | None = None, timeout: int = 5) -> int:
     """PUT with an explicit Host header (to exercise the cross-host guard)."""
     conn = http.client.HTTPConnection("127.0.0.1", port, timeout=timeout)
     headers = {"Content-Type": "application/json", "Host": host_header}
@@ -766,12 +770,12 @@ def test_run_inventory_edit_flag_overrides_editable(tmp_path: Path, monkeypatch:
 
     built = {}
 
-    def fake_build_transport(ttype, params):
+    def fake_build_transport(ttype: str, params: dict) -> WebTransport:
         tr = WebTransport(host="127.0.0.1", port=port)
         built["web"] = tr
         return tr
 
-    async def fake_build_sources(_cfg):
+    async def fake_build_sources(_cfg: dict) -> list:
         return []
 
     monkeypatch.setattr(main, "build_transport", fake_build_transport)

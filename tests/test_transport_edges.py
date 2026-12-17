@@ -3,6 +3,7 @@ SMTP TLS-mode selection in _send_sync.
 """
 import asyncio
 import smtplib
+import ssl
 import traceback
 
 import aiohttp
@@ -16,7 +17,7 @@ from cassandra_cti.transports.telegram import TelegramTransport, TelegramParseEr
 from cassandra_cti.transports.smtp import SMTPTransport
 
 
-def _tg(**kw):
+def _tg(**kw) -> TelegramTransport:
     params = dict(bot_token="123:abc", chat_id="@chan", throttle_ms=0)
     params.update(kw)
     return TelegramTransport(**params)
@@ -28,7 +29,7 @@ def test_send_parse_error_resends_without_parse_mode() -> None:
     seen = []
     state = {"n": 0}
 
-    async def fake_post(payload) -> None:
+    async def fake_post(payload: dict) -> None:
         # Snapshot each payload; send() mutates the same dict between calls.
         seen.append(dict(payload))
         state["n"] += 1
@@ -45,7 +46,7 @@ def test_send_parse_error_resends_without_parse_mode() -> None:
 
 
 def test_post_retries_runtimeerror_but_not_parseerror(monkeypatch: pytest.MonkeyPatch) -> None:
-    async def _fast(*a, **k):
+    async def _fast(*a, **k) -> None:
         return None
 
     monkeypatch.setattr(asyncio, "sleep", _fast)   # skip tenacity backoff waits
@@ -78,9 +79,9 @@ def test_post_retries_runtimeerror_but_not_parseerror(monkeypatch: pytest.Monkey
 
 def test_rate_limit_non_json_body_does_not_leak_token(monkeypatch: pytest.MonkeyPatch) -> None:
     # A 429 whose body is not JSON (an intermediary returning HTML, say) must
-    # not surface the bot token: aiohttp's decode error embeds api_url, and that
+    # not surface the bot token. aiohttp's decode error embeds api_url, and that
     # string would otherwise reach the logs and the deliveries store.
-    async def _fast(*a, **k):
+    async def _fast(*a, **k) -> None:
         return None
 
     monkeypatch.setattr(asyncio, "sleep", _fast)
@@ -95,14 +96,14 @@ def test_rate_limit_non_json_body_does_not_leak_token(monkeypatch: pytest.Monkey
             raise aiohttp.ContentTypeError(ri, (), message="unexpected mimetype: text/html")
 
     class FakeCtx:
-        async def __aenter__(self):
+        async def __aenter__(self) -> "FakeResp":
             return FakeResp()
 
-        async def __aexit__(self, *a):
+        async def __aexit__(self, *a) -> bool:
             return False
 
     class FakeSession:
-        def post(self, url, **kw):
+        def post(self, url: str, **kw) -> "FakeCtx":
             return FakeCtx()
 
     async def fake_ensure(self) -> None:
@@ -120,12 +121,13 @@ def test_rate_limit_non_json_body_does_not_leak_token(monkeypatch: pytest.Monkey
 
 
 # -- SMTP -------------------------------------------------------------------
-def _fake_smtp_class():
+def _fake_smtp_class() -> tuple:
     """A fake context-manager SMTP class + the list of instances it records."""
     created = []
 
     class Fake:
-        def __init__(self, host, port, timeout=None, context=None) -> None:
+        def __init__(self, host: str, port: int, timeout: float | None = None,
+                     context: ssl.SSLContext | None = None) -> None:
             self.host = host
             self.port = port
             self.timeout = timeout
@@ -133,25 +135,25 @@ def _fake_smtp_class():
             self.actions = []
             created.append(self)
 
-        def __enter__(self):
+        def __enter__(self) -> "Fake":
             return self
 
-        def __exit__(self, *exc):
+        def __exit__(self, *exc) -> bool:
             return False
 
-        def starttls(self, context=None) -> None:
+        def starttls(self, context: ssl.SSLContext | None = None) -> None:
             self.actions.append("starttls")
 
-        def login(self, username, password) -> None:
+        def login(self, username: str, password: str) -> None:
             self.actions.append(("login", username, password))
 
-        def send_message(self, msg) -> None:
+        def send_message(self, msg: object) -> None:
             self.actions.append("send_message")
 
     return Fake, created
 
 
-def _run_send_sync(monkeypatch: pytest.MonkeyPatch, **kw):
+def _run_send_sync(monkeypatch: pytest.MonkeyPatch, **kw) -> tuple[list, list]:
     plain_cls, plain_created = _fake_smtp_class()
     ssl_cls, ssl_created = _fake_smtp_class()
     monkeypatch.setattr(smtplib, "SMTP", plain_cls)

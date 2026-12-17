@@ -17,20 +17,20 @@ import pytest
 
 
 class FakeSource:
-    def __init__(self, source, events) -> None:
+    def __init__(self, source: str, events: list[Event]) -> None:
         self.source = source
         self._events = events
 
-    async def fetch(self):
+    async def fetch(self) -> list[Event]:
         return list(self._events)
 
 
 class FakeTransport:
-    def __init__(self, batch_cfg=None) -> None:
+    def __init__(self, batch_cfg: dict | None = None) -> None:
         self.batch_cfg = batch_cfg or {}
         self.sent = []
 
-    async def send(self, chunk, title=None, template_text=None) -> None:
+    async def send(self, chunk: list, title: str | None = None, template_text: str | None = None) -> None:
         self.sent.append({
             "chunk": list(chunk),
             "title": title,
@@ -41,7 +41,7 @@ class FakeTransport:
         pass
 
 
-def _cfg(tmp_path: Path, routes, filters=None):
+def _cfg(tmp_path: Path, routes: list, filters: dict | None = None) -> str:
     data = {
         "schema_version": 1,
         "sources": {},
@@ -56,19 +56,20 @@ def _cfg(tmp_path: Path, routes, filters=None):
     return str(cfg)
 
 
-def _db(tmp_path: Path):
+def _db(tmp_path: Path) -> str:
     return str(tmp_path / "cti.db")
 
 
-def _run(cfg, monkeypatch: pytest.MonkeyPatch, sources, batch_cfg=None, only_sources=None):
+def _run(cfg: str, monkeypatch: pytest.MonkeyPatch, sources: list,
+         batch_cfg: dict | None = None, only_sources: list | None = None) -> list:
     built = []
 
-    def fake_build_transport(ttype, params):
+    def fake_build_transport(ttype: str, params: dict) -> FakeTransport:
         tr = FakeTransport(batch_cfg=batch_cfg)
         built.append(tr)
         return tr
 
-    async def fake_build_sources(_cfg):
+    async def fake_build_sources(_cfg: dict) -> list:
         return [FakeSource(src, evs) for src, evs in sources]
 
     monkeypatch.setattr(main, "build_transport", fake_build_transport)
@@ -78,23 +79,23 @@ def _run(cfg, monkeypatch: pytest.MonkeyPatch, sources, batch_cfg=None, only_sou
     return built
 
 
-def _sent_events(tr):
+def _sent_events(tr: FakeTransport) -> list[Event]:
     return [ev for call in tr.sent for ev in call["chunk"]]
 
 
-def _sent_titles(tr):
+def _sent_titles(tr: FakeTransport) -> list[str]:
     return [ev.title for ev in _sent_events(tr)]
 
 
-def _sent_sources(tr):
+def _sent_sources(tr: FakeTransport) -> set[str]:
     return {ev.source for ev in _sent_events(tr)}
 
 
-def _events(n, source="rss:X"):
+def _events(n: int, source: str = "rss:X") -> list[Event]:
     return [Event(source=source, title=f"t{i}", url=f"https://e/{i}") for i in range(n)]
 
 
-def _deliveries_ok(db_path):
+def _deliveries_ok(db_path: str) -> int:
     con = sqlite3.connect(db_path)
     try:
         return con.execute(
@@ -104,7 +105,7 @@ def _deliveries_ok(db_path):
         con.close()
 
 
-def _route(**kw):
+def _route(**kw) -> dict:
     kw.setdefault("transports", ["t1"])
     return kw
 

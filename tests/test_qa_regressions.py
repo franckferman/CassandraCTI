@@ -30,27 +30,27 @@ TEMPLATES = os.path.join(ROOT, "templates")
 # --------------------------------------------------------------------------
 
 class FakeSource:
-    def __init__(self, source, events) -> None:
+    def __init__(self, source: str, events: list[Event]) -> None:
         self.source = source
         self._events = events
 
-    async def fetch(self):
+    async def fetch(self) -> list[Event]:
         return list(self._events)
 
 
 class FakeTransport:
-    def __init__(self, batch_cfg=None) -> None:
+    def __init__(self, batch_cfg: dict | None = None) -> None:
         self.batch_cfg = batch_cfg or {}
         self.sent = []
 
-    async def send(self, chunk, title=None, template_text=None) -> None:
+    async def send(self, chunk: list, title: str | None = None, template_text: str | None = None) -> None:
         self.sent.append({"chunk": list(chunk), "title": title})
 
     async def aclose(self) -> None:
         pass
 
 
-def _cfg(tmp_path: Path, routes, filters=None, store=None):
+def _cfg(tmp_path: Path, routes: list, filters: dict | None = None, store: dict | None = None) -> str:
     data = {
         "schema_version": 1,
         "sources": {},
@@ -65,15 +65,15 @@ def _cfg(tmp_path: Path, routes, filters=None, store=None):
     return str(cfg)
 
 
-def _run(cfg, monkeypatch: pytest.MonkeyPatch, sources, batch_cfg=None):
+def _run(cfg: str, monkeypatch: pytest.MonkeyPatch, sources: list, batch_cfg: dict | None = None) -> list:
     built = []
 
-    def fake_build_transport(ttype, params):
+    def fake_build_transport(ttype: str, params: dict) -> FakeTransport:
         tr = FakeTransport(batch_cfg=batch_cfg)
         built.append(tr)
         return tr
 
-    async def fake_build_sources(_cfg):
+    async def fake_build_sources(_cfg: dict) -> list:
         return [FakeSource(src, evs) for src, evs in sources]
 
     monkeypatch.setattr(main, "build_transport", fake_build_transport)
@@ -83,11 +83,11 @@ def _run(cfg, monkeypatch: pytest.MonkeyPatch, sources, batch_cfg=None):
     return built
 
 
-def _titles(tr):
+def _titles(tr: FakeTransport) -> list[str]:
     return [ev.title for call in tr.sent for ev in call["chunk"]]
 
 
-def _dated(n, source="rss:X"):
+def _dated(n: int, source: str = "rss:X") -> list[Event]:
     """n events, OLDEST first, as a chronological feed such as CERT-FR serves them."""
     from datetime import datetime, timezone
     return [Event(source=source, title=f"t{i}", url=f"https://e/{i}",
@@ -132,10 +132,10 @@ def test_undated_entries_survive_the_cap(tmp_path: Path, monkeypatch: pytest.Mon
 PIEGE = 'Fix <a href="https://evil.example/pwn">CLICK NOW</a> available'
 
 
-def _payload(tr, ev, template_text=None):
+def _payload(tr: TeamsTransport, ev: Event, template_text: str | None = None) -> dict:
     box = {}
 
-    async def fake_post(payload) -> None:
+    async def fake_post(payload: dict) -> None:
         box["payload"] = payload
 
     tr._post = fake_post
@@ -173,7 +173,7 @@ def test_escaping_keeps_the_source_link_usable() -> None:
 def test_entry_without_title_and_link_is_skipped(monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture) -> None:
     src = RSS(name="Broken", url="http://x/feed")
 
-    async def fake_dl():
+    async def fake_dl() -> bytes:
         return b"<?xml version='1.0'?><rss><channel><title>c</title><item><title>never closed"
 
     monkeypatch.setattr(src, "_download", fake_dl)
@@ -185,7 +185,7 @@ def test_entry_without_title_and_link_is_skipped(monkeypatch: pytest.MonkeyPatch
 def test_entry_with_a_title_but_no_link_is_kept(monkeypatch: pytest.MonkeyPatch) -> None:
     src = RSS(name="NoLink", url="http://x/feed")
 
-    async def fake_dl():
+    async def fake_dl() -> bytes:
         return (b"<?xml version='1.0'?><rss version='2.0'><channel><title>c</title>"
                 b"<item><title>Real advisory</title></item></channel></rss>")
 
@@ -198,7 +198,7 @@ def test_entry_with_a_title_but_no_link_is_kept(monkeypatch: pytest.MonkeyPatch)
 # Templates
 # --------------------------------------------------------------------------
 
-def _render(name, **ctx):
+def _render(name: str, **ctx) -> str:
     return Template(open(os.path.join(TEMPLATES, name), encoding="utf-8").read()).render(**ctx)
 
 
@@ -313,7 +313,7 @@ def test_teams_card_title_emoji_ignores_the_article(monkeypatch: pytest.MonkeyPa
 def test_redflag_logs_an_unreachable_index(monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture) -> None:
     src = RedFlagDomains(base_url="http://dl.test/daily/")
 
-    async def boom(url) -> None:
+    async def boom(url: str) -> None:
         raise RuntimeError("HTTP 404 fetching " + url)
 
     monkeypatch.setattr(src, "_download", boom)
@@ -325,7 +325,7 @@ def test_redflag_logs_an_unreachable_index(monkeypatch: pytest.MonkeyPatch, capl
 def test_redflag_logs_an_index_without_any_dated_file(monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture) -> None:
     src = RedFlagDomains(base_url="http://dl.test/daily/")
 
-    async def index(url):
+    async def index(url: str) -> bytes:
         return b"<html><body><a href='readme.txt'>x</a></body></html>"
 
     monkeypatch.setattr(src, "_download", index)
@@ -394,7 +394,7 @@ def test_the_configured_user_agent_is_the_one_sent(monkeypatch: pytest.MonkeyPat
 
     vu = {}
 
-    async def fake_dl():
+    async def fake_dl() -> bytes:
         vu["ua"] = src.user_agent
         return (b"<?xml version='1.0'?><rss version='2.0'><channel><title>c</title>"
                 b"<item><title>t</title><link>http://x/1</link></item></channel></rss>")
@@ -494,30 +494,30 @@ def test_relayed_alerts_carry_no_credit() -> None:
 # --------------------------------------------------------------------------
 
 class _FausseReponse:
-    def __init__(self, headers, status=200) -> None:
+    def __init__(self, headers: dict, status: int = 200) -> None:
         self.status = status
         self.headers = headers
 
-    async def text(self):
+    async def text(self) -> str:
         return ""
 
-    async def __aenter__(self):
+    async def __aenter__(self) -> "_FausseReponse":
         return self
 
-    async def __aexit__(self, *a):
+    async def __aexit__(self, *a) -> bool:
         return False
 
 
 class _FausseSession:
-    def __init__(self, reponse) -> None:
+    def __init__(self, reponse: _FausseReponse) -> None:
         self._r = reponse
         self.closed = False
 
-    def post(self, *a, **k):
+    def post(self, *a, **k) -> _FausseReponse:
         return self._r
 
 
-def _poste(tr, headers, caplog_level=logging.DEBUG) -> None:
+def _poste(tr: TeamsTransport, headers: dict, caplog_level: int = logging.DEBUG) -> None:
     tr._session = _FausseSession(_FausseReponse(headers))
 
     async def rien() -> None:
@@ -597,7 +597,7 @@ def test_a_capped_briefing_tells_the_model_what_it_is_not_seeing(monkeypatch: py
     seen = {}
 
     class _LLM:
-        async def complete(self, prompt, system=None):
+        async def complete(self, prompt: str, system: str | None = None) -> str:
             seen["prompt"] = prompt
             return "ok"
 
@@ -616,10 +616,10 @@ def test_sources_are_fetched_under_a_concurrency_bound(tmp_path: Path, monkeypat
     in_flight, peak = [], {"n": 0}
 
     class _Slow:
-        def __init__(self, i) -> None:
+        def __init__(self, i: int) -> None:
             self.source = f"rss:s{i}"
 
-        async def fetch(self):
+        async def fetch(self) -> list:
             in_flight.append(self.source)
             peak["n"] = max(peak["n"], len(in_flight))
             await asyncio.sleep(0.02)
@@ -628,7 +628,7 @@ def test_sources_are_fetched_under_a_concurrency_bound(tmp_path: Path, monkeypat
 
     srcs = [_Slow(i) for i in range(20)]
 
-    async def fake_build_sources(_cfg):
+    async def fake_build_sources(_cfg: dict) -> list:
         return srcs
 
     monkeypatch.setattr(main, "build_sources", fake_build_sources)
@@ -687,7 +687,7 @@ def test_a_successful_fetch_writes_the_mirror_and_an_outage_serves_it(tmp_path: 
     victims = [{"victim": "ACME", "group_name": "storm", "discovered": "2026-10-01 10:00:00.000000", "post_url": "https://x/1"}]
     src = RansomwareLive(lookback_days=3650, mirror_path=str(path))
 
-    async def ok(url, headers=None):
+    async def ok(url: str, headers: dict | None = None) -> dict:
         return {"victims": victims}
 
     monkeypatch.setattr(src, "_get_json", ok)
@@ -699,7 +699,7 @@ def test_a_successful_fetch_writes_the_mirror_and_an_outage_serves_it(tmp_path: 
     # every remote backend now refuses
     outage = RansomwareLive(lookback_days=3650, mirror_path=str(path))
 
-    async def dead(url, headers=None) -> None:
+    async def dead(url: str, headers: dict | None = None) -> None:
         raise RuntimeError("host unreachable")
 
     monkeypatch.setattr(outage, "_get_json", dead)
@@ -711,7 +711,7 @@ def test_no_mirror_path_means_no_mirror_and_no_crash(tmp_path: Path, monkeypatch
     from cassandra_cti.sources.ransomware_live import RansomwareLive
     src = RansomwareLive(lookback_days=3650)
 
-    async def dead(url, headers=None) -> None:
+    async def dead(url: str, headers: dict | None = None) -> None:
         raise RuntimeError("host unreachable")
 
     monkeypatch.setattr(src, "_get_json", dead)
@@ -722,8 +722,8 @@ def test_no_mirror_path_means_no_mirror_and_no_crash(tmp_path: Path, monkeypatch
 
 
 def test_a_truncated_write_cannot_replace_a_good_mirror(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """The mirror is written beside the target and renamed: a crash halfway
-    through must not leave a half-file, which is worse than none."""
+    """The mirror is written beside the target and renamed, so a crash halfway
+    through cannot leave a half-file, which is worse than none."""
     import json
     from cassandra_cti.sources.ransomware_live import RansomwareLive
     path = tmp_path / "mirror.json"
@@ -737,12 +737,12 @@ def test_a_truncated_write_cannot_replace_a_good_mirror(tmp_path: Path, monkeypa
 
 def test_a_network_failure_is_one_line_and_a_defect_keeps_its_traceback(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture) -> None:
     """Twelve stack dumps for one dropped wifi link buries the rest of the log.
-    It also reads like a crash: the source lines inside those tracebacks are
+    It also reads like a crash; the source lines inside those tracebacks are
     what made a dry-run marker appear in a run that was not a dry run."""
     import aiohttp
 
     class _Source:
-        def __init__(self, name, boom) -> None:
+        def __init__(self, name: str, boom: Exception) -> None:
             self.source = name
             self._boom = boom
 
@@ -754,7 +754,7 @@ def test_a_network_failure_is_one_line_and_a_defect_keeps_its_traceback(tmp_path
         OSError("Temporary failure in name resolution"))
     srcs = [_Source("rss:net", reseau), _Source("rss:bug", ValueError("a real defect"))]
 
-    async def fake_build_sources(_cfg):
+    async def fake_build_sources(_cfg: dict) -> list:
         return srcs
 
     monkeypatch.setattr(main, "build_sources", fake_build_sources)
@@ -796,7 +796,7 @@ def test_focus_reaches_the_model(monkeypatch: pytest.MonkeyPatch) -> None:
     seen = {}
 
     class _LLM:
-        async def complete(self, prompt, system=None):
+        async def complete(self, prompt: str, system: str | None = None) -> str:
             seen["system"] = system
             return "ok"
 
@@ -814,10 +814,10 @@ def test_forcing_a_briefing_on_an_empty_window_sends_nothing(tmp_path: Path) -> 
     from cassandra_cti.briefings import run_briefings
 
     class _Store:
-        def briefing_last_sent(self, _n):
+        def briefing_last_sent(self, _n: str) -> None:
             return None
 
-        def events_between(self, _lo, _hi):
+        def events_between(self, _lo: str, _hi: str) -> list:
             return []
 
         def mark_briefing_sent(self, *_a) -> None:
