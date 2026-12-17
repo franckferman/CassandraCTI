@@ -523,7 +523,7 @@ DASHBOARD_PAGE = r"""<!DOCTYPE html>
 
     var html = '<div class="ovbar"><h1>Operations overview</h1><div class="seg" id="period">' +
       ["24h", "7d", "30d"].map(function (p) { return '<button data-p="' + p + '"' + (S.period === p ? ' class="on"' : "") + ">" + p + "</button>"; }).join("") + "</div></div>";
-    if (!loaded) { html += '<div class="strip">' + "123456".split("").map(function () { return '<div class="cell"><div class="sk sk-cell"></div></div>'; }).join("") + "</div>"; view.innerHTML = html; return; }
+    if (!loaded || !stats) { html += '<div class="strip">' + "123456".split("").map(function () { return '<div class="cell"><div class="sk sk-cell"></div></div>'; }).join("") + "</div>"; view.innerHTML = html; return; }
 
     var cells = [
       { k: "total", ic: "all", cl: "Total events", cv: s.total, spark: dailyVals.slice(-14) },
