@@ -7,7 +7,7 @@ from cassandra_cti.emoji import emoji_for, DEFAULT_MAP
 from cassandra_cti.models import Event
 
 
-def _ev(source, title="", url=None):
+def _ev(source: str, title: str = "", url: str | None = None) -> Event:
     return Event(source=source, title=title, url=url)
 
 

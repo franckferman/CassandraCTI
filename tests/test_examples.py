@@ -20,7 +20,7 @@ def test_examples_present() -> None:
 
 
 @pytest.mark.parametrize("d", EXAMPLES, ids=lambda d: os.path.basename(d))
-def test_example_loads_routes_and_templates(d) -> None:
+def test_example_loads_routes_and_templates(d: str) -> None:
     cfg = os.path.join(d, "config.yaml")
     cx = os.path.join(d, "connectors.yaml")
     assert os.path.exists(cfg) and os.path.exists(cx), f"{d} missing a YAML file"

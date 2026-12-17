@@ -32,7 +32,7 @@ RAW = {
 TDIR = os.path.join(os.path.dirname(__file__), os.pardir, "templates")
 
 
-def _ctx():
+def _ctx() -> dict:
     ev = Event(source="rss:Test Feed", title="A Test Headline",
                url="https://example.com/article", summary="line1\nline2\nline3")
     return dict(title=ev.title, events=[ev], emoji="📰", source=ev.source,

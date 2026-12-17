@@ -9,7 +9,7 @@ from cassandra_cti.sources.ransomware_stats import RansomwareStats
 from cassandra_cti.sources.redflag import RedFlagDomains
 
 
-def _build(cfg):
+def _build(cfg: dict) -> list:
     return asyncio.run(build_sources({"sources": cfg}))
 
 

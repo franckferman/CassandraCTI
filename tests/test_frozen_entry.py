@@ -15,7 +15,7 @@ def test_sentinel_routes_to_cli(monkeypatch: pytest.MonkeyPatch) -> None:
     called = {}
     monkeypatch.setattr(fe, "_run_cli", lambda: called.setdefault("cli", True))
 
-    def fake_gui():
+    def fake_gui() -> int:
         called["gui"] = True
         return 0
 
@@ -31,7 +31,7 @@ def test_no_sentinel_routes_to_gui(monkeypatch: pytest.MonkeyPatch) -> None:
     called = {}
     monkeypatch.setattr(fe, "_run_cli", lambda: called.setdefault("cli", True))
 
-    def fake_gui():
+    def fake_gui() -> int:
         called["gui"] = True
         return 7
 

@@ -59,7 +59,7 @@ def test_entry_to_event_maps_fields() -> None:
 def test_fetch_parses_valid_feed(monkeypatch: pytest.MonkeyPatch) -> None:
     r = RSS("X", "http://x")
 
-    async def fake_dl():
+    async def fake_dl() -> bytes:
         return RSS_XML
 
     monkeypatch.setattr(r, "_download", fake_dl)
@@ -71,7 +71,7 @@ def test_fetch_parses_valid_feed(monkeypatch: pytest.MonkeyPatch) -> None:
 def test_fetch_on_garbage_returns_empty(monkeypatch: pytest.MonkeyPatch) -> None:
     r = RSS("X", "http://x")
 
-    async def fake_dl():
+    async def fake_dl() -> bytes:
         return b"this is not a feed <<< &&&"
 
     monkeypatch.setattr(r, "_download", fake_dl)

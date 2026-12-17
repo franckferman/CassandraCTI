@@ -19,7 +19,7 @@ def test_fetch_without_key_returns_empty_and_does_not_raise() -> None:
 def test_fetch_swallows_get_json_error(caplog: pytest.LogCaptureFixture) -> None:
     src = RansomwarePress(api_key="realkey")
 
-    async def _boom(path) -> None:
+    async def _boom(path: str) -> None:
         raise RuntimeError("upstream 500")
 
     src._get_json = _boom

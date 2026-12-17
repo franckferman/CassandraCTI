@@ -58,7 +58,7 @@ connectors:
 """
 
 
-def _write(tmp_path: Path):
+def _write(tmp_path: Path) -> tuple[Path, Path]:
     cfg = tmp_path / "config.yaml"
     cx = tmp_path / "connectors.yaml"
     cfg.write_text(CONFIG, encoding="utf-8")

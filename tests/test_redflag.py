@@ -20,7 +20,7 @@ def test_pick_recent_rejects_absolute_ssrf_and_nondate_hrefs() -> None:
 
 def test_pick_recent_returns_every_missed_day_oldest_first() -> None:
     """Taking only the newest file loses one list per day of downtime, with
-    nothing to notice it by: the next pass finds a newer file and the gap stays."""
+    nothing to notice it by. The next pass finds a newer file and the gap stays."""
     from datetime import datetime, timedelta, timezone
     days = [(datetime.now(timezone.utc) - timedelta(days=n)).strftime("%Y-%m-%d") for n in (4, 2, 1, 0)]
     index = "<html><body>" + "".join(f'<a href="{j}.txt">{j}</a>' for j in days) + "</body></html>"
@@ -35,7 +35,7 @@ def test_a_file_already_seen_is_not_downloaded_again(monkeypatch: pytest.MonkeyP
     src = RedFlagDomains()
     calls = []
 
-    async def fake_dl(url):
+    async def fake_dl(url: str) -> bytes:
         calls.append(url)
         return b"evil.com\n" if url.endswith(".txt") else index.encode()
 
@@ -48,7 +48,7 @@ def test_a_file_already_seen_is_not_downloaded_again(monkeypatch: pytest.MonkeyP
 def test_fetch_parses_domains_and_skips_indented_comments(monkeypatch: pytest.MonkeyPatch) -> None:
     src = RedFlagDomains()
 
-    async def fake_dl(url):
+    async def fake_dl(url: str) -> bytes:
         if url.endswith(".txt"):
             return b"# comment\n  # indented comment\nevil1.com\n\nevil2.com\n"
         return INDEX.encode()

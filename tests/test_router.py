@@ -3,7 +3,7 @@ from cassandra_cti.models import Event
 from cassandra_cti.router import Router
 
 
-def _route(name, **kw):
+def _route(name: str, **kw) -> RouteDef:
     return RouteDef(name=name, transports=[name + "-t"], **kw)
 
 
