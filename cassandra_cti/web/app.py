@@ -115,14 +115,11 @@ def _host_only(host_header: str) -> str:
 def create_app(db_path: Optional[str], token: Optional[str], hub: DashboardHub,
                inventory: Optional[dict] = None, llm_cfg: Optional[dict] = None,
                config_path: Optional[str] = None, host: str = "127.0.0.1") -> web.Application:
-    # DNS-rebinding guard. When the dashboard is bound to loopback it is meant to
-    # be reached only as localhost/127.0.0.1, yet a malicious web page can rebind
-    # its own name to 127.0.0.1 and, now same-origin, issue state-changing
-    # requests with no token. Rejecting writes whose Host header is not a
-    # loopback name closes that vector while leaving normal local use untouched.
-    # On a non-loopback bind the operator has deliberately exposed the dashboard
-    # (and is warned to set a token), so we cannot know the legitimate Host and
-    # do not enforce it here.
+    # DNS-rebinding guard. On a loopback bind, a malicious page can rebind its own
+    # name to 127.0.0.1 and, now same-origin, issue token-less writes. Rejecting
+    # writes whose Host header is not a loopback name closes that without touching
+    # normal local use. A non-loopback bind is a deliberate exposure (warned about,
+    # and a token is the fix), so the legitimate Host is unknown and not enforced.
     guard_hosts = _LOOPBACK_HOSTS | {(host or "").strip().lower()}
     guard_active = _is_loopback_bind(host)
 

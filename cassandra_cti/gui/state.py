@@ -3,12 +3,10 @@
 # gui/state.py
 #
 # A read-only snapshot of the workspace, parsed straight from config.yaml and
-# connectors.yaml. This is how the app shows what is configured: the files are
-# the contract, the CLI is the only writer. It parses the files directly and
-# avoids the core pipeline, with one deliberate exception: the shared inventory
-# model (cassandra_cti.inventory) is reused to interpret the inventory block, so
-# the GUI table reads an item exactly as the CLI and the web dashboard do and
-# can never drift from them. That module is pure Python (stdlib only at import
+# connectors.yaml. The files are the contract, the CLI is the only writer. It
+# avoids the core pipeline, with one exception, the shared inventory model
+# (cassandra_cti.inventory), reused to read the inventory block so the GUI table
+# never drifts from the CLI and the web. That module is pure (stdlib at import
 # time), so this stays testable without a display.
 from __future__ import annotations
 

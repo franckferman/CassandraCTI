@@ -50,12 +50,9 @@ def _coerce_item(raw: Any) -> Optional[Dict[str, Any]]:
 
 
 def is_editable(inv: Optional[Dict[str, Any]]) -> bool:
-    """Whether the dashboard is allowed to edit this inventory. Editing is on by
-    default so a casual user can curate the list from the browser without first
-    touching a config file; an operator who wants a locked, read-only dashboard
-    (a wall display, a shared view) sets `editable: false`. This is only about
-    whether writes are permitted at all; authentication (a token) is a separate,
-    also-optional control handled by the web layer."""
+    """Whether the dashboard may edit this inventory. On by default. An operator
+    locks a read-only dashboard with `editable: false`. This gates writing at
+    all, not auth, which is the separate, optional token in the web layer."""
     return bool((inv or {}).get("editable", True))
 
 

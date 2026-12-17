@@ -626,15 +626,16 @@
       <div class="section-tag">Getting Started</div>
       <h2>Desktop GUI</h2>
 
-      <p>CassandraCTI ships an optional desktop application: a task-oriented console that
-      drives the very same CLI underneath. It never imports the core engine directly; every
-      action runs the <code>cassandra</code> command in a subprocess, so the window and the
-      terminal always behave identically.</p>
+      <p>CassandraCTI ships an optional desktop application, a task-oriented console over the
+      very same CLI. Every action that changes anything runs the <code>cassandra</code> command
+      in a subprocess, so the window and the terminal behave identically. It reads the config
+      files directly to show what is set, reusing the shared inventory model so its lists match
+      the CLI and the dashboard, and never pulls in the collection engine.</p>
 
       <div class="callout">
         <p><strong>Prefer not to touch a terminal?</strong> Install the GUI extra and run
         <code>cassandra gui</code>. The window walks you through init, sources, connectors,
-        routes and a one-click live dashboard.</p>
+        routes, briefings, the dashboard inventory, and a one-click live dashboard.</p>
       </div>
 
       <h3>Install the GUI extra</h3>
@@ -1642,6 +1643,9 @@ cassandra briefing-run --all --dry-run  # [DRYRUN:BRIEFING], no LLM call</code><
         <tr><td>--web</td><td>flag</td><td>Serve the live web dashboard (implies <code>--loop</code>).</td></tr>
         <tr><td>--web-host</td><td>TEXT</td><td>Dashboard bind address (default 127.0.0.1).</td></tr>
         <tr><td>--web-port</td><td>INT</td><td>Dashboard port (default 8080).</td></tr>
+        <tr><td>--token</td><td>TEXT</td><td>Require this token for the dashboard (reads and writes).</td></tr>
+        <tr><td>--token-random</td><td>flag</td><td>Generate a random dashboard token and print it at startup.</td></tr>
+        <tr><td>--inventory-edit</td><td>flag</td><td>Enable or disable the dashboard Inventory tab for this run (<code>--no-inventory-edit</code> to force off; overrides <code>inventory.editable</code>).</td></tr>
       </table>
 
       <h4>Examples</h4>
