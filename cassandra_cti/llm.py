@@ -95,6 +95,7 @@ class LLM:
             avail[p] = bool(self._cloud_key(p))
 
         def ollama_pick() -> tuple[Optional[str], Optional[str]]:
+            """Pick the Ollama provider and model, or (None, None) if unreachable."""
             if oll["reachable"]:
                 m = self.ollama_model or (oll["models"][0] if oll["models"] else None)
                 if m:

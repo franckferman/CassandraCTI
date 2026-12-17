@@ -337,6 +337,7 @@ class Store:
         now = datetime.now(timezone.utc)
 
         def iso(dt: datetime) -> str:
+            """Format a datetime as a UTC ISO string with a Z suffix."""
             return dt.isoformat(timespec="seconds").replace("+00:00", "Z")
 
         cur_lo = iso(now - timedelta(days=days))
@@ -375,6 +376,7 @@ class Store:
         now = datetime.now(timezone.utc)
 
         def iso(dt: datetime) -> str:
+            """Format a datetime as a UTC ISO string with a Z suffix."""
             return dt.isoformat(timespec="seconds").replace("+00:00", "Z")
 
         # `ts` is a fixed column expression (no user input) inlined into each
@@ -394,6 +396,7 @@ class Store:
                 per_category[_kind(src)] = per_category.get(_kind(src), 0) + cnt
 
             def count_between(h_from: int, h_to: int) -> int:
+                """Count events in the window [h_from, h_to) hours ago."""
                 lo = iso(now - timedelta(hours=h_from))
                 hi = iso(now - timedelta(hours=h_to)) if h_to else iso(now + timedelta(hours=1))
                 return db.execute(
