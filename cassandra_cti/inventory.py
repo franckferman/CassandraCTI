@@ -1,16 +1,18 @@
 # CassandraCTI - Modular Cyber Threat Intelligence Aggregator
 # Copyright (C) 2025 Franck Ferman
 # inventory.py
-#
-# The shared inventory model. The inventory is the list of names the dashboard
-# watches (vendors, products, OS, or company/entity names). It lives under the
-# `inventory` config block. Historically a flat list of strings
-# (`terms: [str]`); it now also accepts per-item objects
-# (`{name, enabled, aliases}`) so items can be toggled and given aliases.
-#
-# This module is the one place that understands both shapes, so the CLI
-# (`inventory-*` verbs), the web dashboard (GET/PUT /api/inventory) and the
-# matcher all agree on what a term is. No Qt, no aiohttp here.
+"""The shared inventory model.
+
+The inventory is the list of names the dashboard watches (vendors, products,
+OS, or company and entity names). It lives under the ``inventory`` config
+block. Historically a flat list of strings (``terms: [str]``), it now also
+accepts per-item objects (``{name, enabled, aliases}``) so items can be toggled
+and given aliases.
+
+This module is the one place that understands both shapes, so the CLI
+(``inventory-*`` verbs), the web dashboard (GET/PUT /api/inventory) and the
+matcher all agree on what a term is. No Qt, no aiohttp here.
+"""
 from __future__ import annotations
 
 import os
@@ -146,7 +148,7 @@ def apply_to_block(block: Dict[str, Any], *, items: List[Dict[str, Any]],
     """Write items/enabled/match_mode into an existing inventory block in place,
     leaving `editable` and any other keys untouched. Works on a plain dict or a
     ruamel CommentedMap, so both the CLI and the web layer reuse it. `editable`
-    is deliberately never set here: it is an operator-only control."""
+    is deliberately never set here because it is an operator-only control."""
     if match_mode is not None and match_mode not in VALID_MODES:
         raise InventoryError(f"match_mode must be one of {VALID_MODES}")
     block["terms"] = [term_to_yaml(it) for it in items]
@@ -156,7 +158,7 @@ def apply_to_block(block: Dict[str, Any], *, items: List[Dict[str, Any]],
         block["match_mode"] = match_mode
 
 
-def save_inventory(config_path, *, items: List[Dict[str, Any]],
+def save_inventory(config_path: "str | Path", *, items: List[Dict[str, Any]],
                    enabled: Optional[bool] = None,
                    match_mode: Optional[str] = None) -> None:
     """Persist the inventory into config.yaml with a comment-preserving round

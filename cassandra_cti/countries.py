@@ -1,8 +1,12 @@
-# ISO-3166-1 alpha-2 country helpers (no third-party dependency).
-#
-# `flag()` computes the emoji from the two-letter code (Unicode regional
-# indicators), so it works for any valid code even if the name is unknown.
-# `describe()` returns "Name (CC)" when the code is known, else the code as-is.
+# CassandraCTI - Modular Cyber Threat Intelligence Aggregator
+# Copyright (C) 2025 Franck Ferman
+# countries.py
+"""ISO-3166-1 alpha-2 country helpers with no third-party dependency.
+
+``flag()`` computes the emoji from the two-letter code (Unicode regional
+indicators), so it works for any valid code even when the name is unknown.
+``describe()`` returns "Name (CC)" for a known code, else the code as-is.
+"""
 from __future__ import annotations
 
 COUNTRY_NAMES = {
@@ -80,7 +84,7 @@ COUNTRY_NAMES = {
 }
 
 
-def flag(code) -> str:
+def flag(code: str) -> str:
     """Regional-indicator flag emoji for a 2-letter country code ("" if invalid)."""
     if not isinstance(code, str):
         return ""
@@ -90,14 +94,14 @@ def flag(code) -> str:
     return chr(0x1F1E6 + ord(c[0]) - 65) + chr(0x1F1E6 + ord(c[1]) - 65)
 
 
-def country_name(code) -> str:
+def country_name(code: str) -> str:
     """Full country name for a code, or the code itself when unknown/empty."""
     if not isinstance(code, str) or not code.strip():
         return ""
     return COUNTRY_NAMES.get(code.strip().upper(), code.strip())
 
 
-def describe(code) -> str:
+def describe(code: str) -> str:
     """"Name (CC)" for a known code, the code as-is when unknown, "" when empty."""
     if not isinstance(code, str) or not code.strip():
         return ""

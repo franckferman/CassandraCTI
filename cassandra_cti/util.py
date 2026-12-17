@@ -1,12 +1,19 @@
 # CassandraCTI - Modular Cyber Threat Intelligence Aggregator
 # Copyright (C) 2025 Franck Ferman
 # util.py
+"""Small, dependency-light helpers shared across the pipeline. They fold text
+for accent-insensitive matching, canonicalize URLs and hash event ids, resolve
+config-relative paths, and build the per-event template context."""
 from __future__ import annotations
 import os
 import re
 import hashlib
 import unicodedata
+from typing import TYPE_CHECKING, Any, Iterable
 from url_normalize import url_normalize
+
+if TYPE_CHECKING:
+    from .models import Event
 
 
 def fold_text(s: str | None) -> str:
@@ -18,7 +25,7 @@ def fold_text(s: str | None) -> str:
     return "".join(c for c in n if not unicodedata.combining(c)).lower()
 
 
-def any_term_in(terms, haystack: str) -> bool:
+def any_term_in(terms: Iterable[str] | None, haystack: str) -> bool:
     """True if any (accent/case-folded) term is a substring of the folded haystack."""
     hay = fold_text(haystack)
     if not hay:
@@ -34,16 +41,23 @@ _env_pattern = re.compile(r"\$\{([A-Z0-9_]+)\}")
 TRACKERS = re.compile(r'([?&])(utm_[^=]+|fbclid|gclid|mc_cid|mc_eid)=[^&]+')
 
 
-def expand_env(value: str) -> str:
+def expand_env(value: Any) -> Any:
+    """Expand ``${VAR}`` references in a string from the environment.
+
+    Non-string values pass through unchanged, so it is safe to map over raw
+    config values of any type. An unset variable is left as written.
+    """
     if not isinstance(value, str):
         return value
 
-    def _repl(m):
+    def _repl(m: "re.Match[str]") -> str:
+        """Substitute one ``${VAR}`` match with its environment value."""
         return os.environ.get(m.group(1), m.group(0))
     return _env_pattern.sub(_repl, value)
 
 
 def canon(url: str | None) -> str:
+    """Canonical form of a URL for dedup, with tracking params stripped."""
     if not url:
         return ""
     try:
@@ -57,7 +71,8 @@ def canon(url: str | None) -> str:
 
 
 def make_event_id(source: str, url: str | None, title: str, dedup_key: str | None = None) -> str:
-    # An explicit key wins: it survives a source serving the same item with and
+    """Stable id for an event, from an explicit dedup key, else URL, else title."""
+    # An explicit key wins. It survives a source serving the same item with and
     # without a URL depending on which backend answered.
     if dedup_key:
         base = f"{source}|{dedup_key.strip()}"
@@ -128,7 +143,8 @@ def extract_cves(*texts: str | None) -> list[str]:
     return sorted(seen, key=lambda c: (int(c.split("-")[1]), int(c.split("-")[2])))
 
 
-def template_context(ev, events, emoji: str, summary=None) -> dict:
+def template_context(ev: "Event", events: list["Event"], emoji: str,
+                     summary: str | None = None) -> dict[str, Any]:
     """What a per-event card template can use, identical across transports.
 
     Kept in one place because three transports render the same templates: a
