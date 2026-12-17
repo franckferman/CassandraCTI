@@ -1,13 +1,15 @@
 # CassandraCTI - Modular Cyber Threat Intelligence Aggregator
 # Copyright (C) 2025 Franck Ferman
 # web/page.py
-#
-# Single-file SOC command-center dashboard. Deliberately dependency-free (no
-# CDN, no build step, no external fonts) so it works on isolated / air-gapped
-# networks. Dense, terminal-grade: monospace data, hairline grid, log-style
-# feed. Layout, theming, icons, charts, per-category filters, sort, range,
-# copy/export, deep-link URL state, keyboard nav, the detail view, the optional
-# inventory match and AI-brief affordances are all inline.
+"""Single-file SOC command-center dashboard, served as one HTML string.
+
+Deliberately dependency-free (no CDN, no build step, no external fonts) so it
+works on isolated or air-gapped networks. Dense and terminal-grade, with
+monospace data, a hairline grid, and a log-style feed. Layout, theming, icons,
+charts, per-category filters, sort, range, copy/export, deep-link URL state,
+keyboard nav, the detail view, and the optional inventory-match and AI-brief
+affordances are all inline.
+"""
 from __future__ import annotations
 
 DASHBOARD_PAGE = r"""<!DOCTYPE html>

@@ -1,13 +1,14 @@
 # CassandraCTI - Modular Cyber Threat Intelligence Aggregator
 # Copyright (C) 2025 Franck Ferman
 # web/app.py
-#
-# Embedded read-only dashboard. The aiohttp server runs in a dedicated daemon
-# thread with its own event loop (see WebDashboardServer), because `run_once`
-# is invoked via `asyncio.run()` per scheduler iteration; a server started on
-# that loop would be torn down after every cycle. Events cross the thread
-# boundary through a `queue.SimpleQueue`; history is read from the SQLite
-# store (WAL mode → safe concurrent reads).
+"""Embedded read-only dashboard server.
+
+The aiohttp server runs in a dedicated daemon thread with its own event loop
+(see WebDashboardServer), because run_once is invoked via asyncio.run() per
+scheduler iteration, and a server started on that loop would be torn down after
+every cycle. Events cross the thread boundary through a queue.SimpleQueue, and
+history is read from the SQLite store (WAL mode, so concurrent reads are safe).
+"""
 from __future__ import annotations
 import asyncio
 import hmac
@@ -43,25 +44,28 @@ class DashboardHub:
     pump task in WebDashboardServer), so the subscriber queues need no locks.
     """
 
-    def __init__(self, max_recent: int = 500):
+    def __init__(self, max_recent: int = 500) -> None:
         self._subscribers: set[asyncio.Queue] = set()
         self.recent: deque[Dict[str, Any]] = deque(maxlen=max_recent)
 
-    def publish(self, item: Dict[str, Any]):
+    def publish(self, item: Dict[str, Any]) -> None:
+        """Record an event and fan it out to every subscriber queue."""
         self.recent.append(item)
         for q in list(self._subscribers):
             try:
                 q.put_nowait(item)
             except asyncio.QueueFull:
-                # Slow consumer: drop rather than block the pipeline.
+                # Slow consumer, so drop rather than block the pipeline.
                 pass
 
     def subscribe(self) -> asyncio.Queue:
+        """Register and return a new subscriber queue."""
         q: asyncio.Queue = asyncio.Queue(maxsize=1000)
         self._subscribers.add(q)
         return q
 
-    def unsubscribe(self, q: asyncio.Queue):
+    def unsubscribe(self, q: asyncio.Queue) -> None:
+        """Drop a subscriber queue."""
         self._subscribers.discard(q)
 
 
@@ -115,6 +119,7 @@ def _host_only(host_header: str) -> str:
 def create_app(db_path: Optional[str], token: Optional[str], hub: DashboardHub,
                inventory: Optional[dict] = None, llm_cfg: Optional[dict] = None,
                config_path: Optional[str] = None, host: str = "127.0.0.1") -> web.Application:
+    """Build the aiohttp application, its routes, and the rebind guard."""
     # DNS-rebinding guard. On a loopback bind, a malicious page can rebind its own
     # name to 127.0.0.1 and, now same-origin, issue token-less writes. Rejecting
     # writes whose Host header is not a loopback name closes that without touching
@@ -143,21 +148,23 @@ def create_app(db_path: Optional[str], token: Optional[str], hub: DashboardHub,
     app[CONFIG_PATH_KEY] = config_path
 
     def _inventory_payload(inv: dict) -> dict:
-        # Structured view plus whether this dashboard can actually write it back:
-        # editing must be enabled in config and the server must know where the
+        # Structured view plus whether this dashboard can actually write it back.
+        # Editing must be enabled in config and the server must know where the
         # config file lives. Authentication follows the dashboard's own token
-        # (uniform with every other endpoint): open when no token is set, required
-        # when one is, so the operator makes that call once for the whole surface.
+        # (uniform with every other endpoint), open when no token is set and
+        # required when one is, so the operator makes that call once for the surface.
         data = inv_normalize(inv)
         data["can_write"] = bool(data["editable"] and app[CONFIG_PATH_KEY])
         return data
 
     async def index(request: web.Request) -> web.Response:
+        """Serve the dashboard HTML page."""
         if not _check_auth(request, app[TOKEN_KEY]):
             raise web.HTTPUnauthorized(text="missing or invalid token")
         return web.Response(text=DASHBOARD_PAGE, content_type="text/html")
 
     async def api_events(request: web.Request) -> web.Response:
+        """Return recent events from the history store as JSON."""
         if not _check_auth(request, app[TOKEN_KEY]):
             raise web.HTTPUnauthorized(text="missing or invalid token")
         store: Optional[Store] = app[STORE_KEY]
@@ -173,6 +180,7 @@ def create_app(db_path: Optional[str], token: Optional[str], hub: DashboardHub,
         return web.json_response({"events": events})
 
     async def api_briefings(request: web.Request) -> web.Response:
+        """Return recent briefings as JSON."""
         if not _check_auth(request, app[TOKEN_KEY]):
             raise web.HTTPUnauthorized(text="missing or invalid token")
         store: Optional[Store] = app[STORE_KEY]
@@ -186,6 +194,7 @@ def create_app(db_path: Optional[str], token: Optional[str], hub: DashboardHub,
         return web.json_response({"briefings": briefings})
 
     async def api_correlations(request: web.Request) -> web.Response:
+        """Return CVE correlations over a recent window."""
         if not _check_auth(request, app[TOKEN_KEY]):
             raise web.HTTPUnauthorized(text="missing or invalid token")
         store: Optional[Store] = app[STORE_KEY]
@@ -199,6 +208,7 @@ def create_app(db_path: Optional[str], token: Optional[str], hub: DashboardHub,
         return web.json_response({"correlations": cors})
 
     async def api_trends(request: web.Request) -> web.Response:
+        """Return rising groups and sectors over a recent window."""
         if not _check_auth(request, app[TOKEN_KEY]):
             raise web.HTTPUnauthorized(text="missing or invalid token")
         store: Optional[Store] = app[STORE_KEY]
@@ -217,6 +227,7 @@ def create_app(db_path: Optional[str], token: Optional[str], hub: DashboardHub,
         })
 
     async def api_stats(request: web.Request) -> web.Response:
+        """Return aggregate counts plus the live client count."""
         if not _check_auth(request, app[TOKEN_KEY]):
             raise web.HTTPUnauthorized(text="missing or invalid token")
         store: Optional[Store] = app[STORE_KEY]
@@ -225,6 +236,7 @@ def create_app(db_path: Optional[str], token: Optional[str], hub: DashboardHub,
         return web.json_response(stats)
 
     async def api_stream(request: web.Request) -> web.StreamResponse:
+        """Stream live events to the client over SSE."""
         if not _check_auth(request, app[TOKEN_KEY]):
             raise web.HTTPUnauthorized(text="missing or invalid token")
         resp = web.StreamResponse()
@@ -236,7 +248,7 @@ def create_app(db_path: Optional[str], token: Optional[str], hub: DashboardHub,
         try:
             await resp.write(b": connected\n\n")
             while True:
-                # Heartbeat: if no event arrives within the interval, send a
+                # Heartbeat. If no event arrives within the interval, send a
                 # comment ping. Writing to a client that has gone away raises,
                 # which prunes the subscriber here; otherwise a closed tab
                 # lingers as a phantom "live client" until the next real event.
@@ -253,6 +265,7 @@ def create_app(db_path: Optional[str], token: Optional[str], hub: DashboardHub,
         return resp
 
     async def api_meta(request: web.Request) -> web.Response:
+        """Return inventory and LLM capability metadata for the page."""
         if not _check_auth(request, app[TOKEN_KEY]):
             raise web.HTTPUnauthorized(text="missing or invalid token")
         inv = app[INVENTORY_KEY] or {}
@@ -274,6 +287,7 @@ def create_app(db_path: Optional[str], token: Optional[str], hub: DashboardHub,
         return web.json_response(meta)
 
     async def api_ai_summarize(request: web.Request) -> web.Response:
+        """Summarize one event with the configured LLM."""
         if not _check_auth(request, app[TOKEN_KEY]):
             raise web.HTTPUnauthorized(text="missing or invalid token")
         llm_cfg = app[LLM_KEY] or {}
@@ -297,18 +311,20 @@ def create_app(db_path: Optional[str], token: Optional[str], hub: DashboardHub,
             return web.json_response({"error": f"{type(e).__name__}"}, status=502)
 
     async def api_inventory_get(request: web.Request) -> web.Response:
+        """Return the inventory block and whether it is writable."""
         if not _check_auth(request, app[TOKEN_KEY]):
             raise web.HTTPUnauthorized(text="missing or invalid token")
         return web.json_response(_inventory_payload(app[INVENTORY_KEY] or {}))
 
     async def api_inventory_put(request: web.Request) -> web.Response:
+        """Validate and persist an inventory edit, then reflect it live."""
         if not _check_auth(request, app[TOKEN_KEY]):
             raise web.HTTPUnauthorized(text="missing or invalid token")
         inv = app[INVENTORY_KEY]
         if inv is None:
             inv = app[INVENTORY_KEY] = {}
         # Editing is on by default; an operator locks it with editable: false.
-        # Beyond that, auth is uniform with the rest of the dashboard: if a token
+        # Beyond that, auth is uniform with the rest of the dashboard. If a token
         # is set it is already enforced by _check_auth above; if none is set the
         # operator has deliberately left the dashboard open (same as reads). The
         # cross-host write guard (middleware) has already run by this point.
@@ -363,7 +379,7 @@ class WebDashboardServer:
     def __init__(self, host: str = "127.0.0.1", port: int = 8080,
                  token: Optional[str] = None, db_path: Optional[str] = None,
                  inventory: Optional[dict] = None, llm_cfg: Optional[dict] = None,
-                 config_path: Optional[str] = None):
+                 config_path: Optional[str] = None) -> None:
         self.host = host
         self.port = int(port)
         self.token = token
@@ -378,9 +394,11 @@ class WebDashboardServer:
 
     @property
     def running(self) -> bool:
+        """True while the server thread is alive."""
         return self._thread is not None and self._thread.is_alive()
 
-    def start(self):
+    def start(self) -> None:
+        """Start the server thread once, waiting briefly for it to bind."""
         if self._thread is not None:
             return
         self._thread = threading.Thread(target=self._run, name=f"cassandra-web-{self.port}", daemon=True)
@@ -388,10 +406,10 @@ class WebDashboardServer:
         # Give the loop a moment to bind so the CLI can report honestly.
         self._started.wait(timeout=5)
 
-    def _run(self):
+    def _run(self) -> None:
         asyncio.run(self._amain())
 
-    async def _amain(self):
+    async def _amain(self) -> None:
         app = create_app(self.db_path, self.token, self.hub,
                          inventory=self.inventory, llm_cfg=self.llm_cfg,
                          config_path=self.config_path, host=self.host)
