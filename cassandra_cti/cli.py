@@ -1,6 +1,8 @@
 # CassandraCTI - Modular Cyber Threat Intelligence Aggregator
 # Copyright (C) 2025 Franck Ferman
 # cli.py
+"""The Typer command-line interface, the thin wrapper that turns `cassandra`
+subcommands into calls on the shared core (config, inventory, store, run)."""
 from __future__ import annotations
 import os
 import sys
@@ -9,7 +11,7 @@ import csv
 import secrets
 import shutil
 from pathlib import Path
-from typing import Optional
+from typing import Any, Optional
 import typer
 from ruamel.yaml import YAML
 from colorama import init as colorama_init
@@ -33,7 +35,7 @@ app = typer.Typer(
 )
 yaml = YAML()
 yaml.indent(mapping=2, sequence=4, offset=2)
-# Keep original quoting on round-trip: several feed URLs contain '?', which is
+# Keep original quoting on round-trip, because several feed URLs contain '?', which is
 # only valid unquoted in block context; dropping the quotes would emit a config
 # that stricter YAML parsers reject (the app's own ruamel loader tolerates it,
 # but external tooling should not choke on a file we wrote).
@@ -42,6 +44,7 @@ colorama_init()
 
 
 def _version_callback(value: bool) -> None:
+    """Print the version and exit when --version is passed."""
     if value:
         typer.echo(f"cassandra {__version__}")
         raise typer.Exit()
@@ -63,6 +66,7 @@ def _root(
 
 
 def default_dir() -> Path:
+    """Per-OS default configuration directory for CassandraCTI."""
     if sys.platform == "win32":
         base = os.environ.get("APPDATA", str(Path.home() / "AppData" / "Roaming"))
         return Path(base) / "cassandra-cti"
@@ -73,19 +77,21 @@ def default_dir() -> Path:
 
 
 def yload(path: Path) -> dict:
+    """Load a YAML file into a dict, or an empty dict when it does not exist."""
     if not path.exists():
         return {}
     with path.open("r", encoding="utf-8") as f:
         return yaml.load(f) or {}
 
 
-def ysave(path: Path, data: dict):
+def ysave(path: Path, data: dict) -> None:
+    """Write a dict to a YAML file, creating parent directories as needed."""
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("w", encoding="utf-8") as f:
         yaml.dump(data, f)
 
 
-def _ensure_use(cfg: dict, transport_ids) -> None:
+def _ensure_use(cfg: dict, transport_ids: list[str] | None) -> None:
     """Ensure each transport id is in config.yaml's transports.use, so a
     connector is activated as soon as a route/briefing references it (no manual
     transports.use editing)."""
@@ -150,7 +156,7 @@ def _scaffold(cfg_path: Path, cx_path: Path, tpl_dir: Path) -> None:
 
 @app.command()
 def init(config: Path = typer.Option(None, help="Path to config.yaml (default: your config dir)"),
-         connectors: Path = typer.Option(None, help="Path to connectors.yaml (default: your config dir)")):
+         connectors: Path = typer.Option(None, help="Path to connectors.yaml (default: your config dir)")) -> None:
     """Create starter config.yaml, connectors.yaml and templates/ (idempotent)."""
     base = default_dir()
     _scaffold(config or (base / "config.yaml"),
@@ -163,7 +169,7 @@ def quickstart(web: bool = typer.Option(True, "--web/--no-web", help="Open the l
                web_host: str = typer.Option("127.0.0.1", "--web-host", help="Dashboard bind address"),
                web_port: int = typer.Option(8080, "--web-port", help="Dashboard port"),
                config: Path = typer.Option(None, help="Path to config.yaml"),
-               connectors: Path = typer.Option(None, help="Path to connectors.yaml")):
+               connectors: Path = typer.Option(None, help="Path to connectors.yaml")) -> None:
     """Get running in one command: scaffold config, then open the dashboard.
 
     Creates the config files if missing, then starts the collector with the web
@@ -207,7 +213,7 @@ def gui() -> None:
 
 
 @app.command("list")
-def list_items(config: Path = typer.Option(None), connectors: Path = typer.Option(None)):
+def list_items(config: Path = typer.Option(None), connectors: Path = typer.Option(None)) -> None:
     """Show configured sources (all kinds), routes and connectors."""
     base = default_dir()
     cfg = yload(config or (base / "config.yaml"))
@@ -262,7 +268,7 @@ def add_source(kind: str = typer.Argument(..., help="rss|ransomware_live|redflag
                api_key: Optional[str] = typer.Option(None, help="Auth-Key (abusech, optional)"),
                feeds: Optional[str] = typer.Option(
                    None, help="abuse.ch feeds, comma-separated: feodo,threatfox,urlhaus,malwarebazaar"),
-               config: Path = typer.Option(None)):
+               config: Path = typer.Option(None)) -> None:
     """Enable a data source: rss, ransomware.live, red-flag-domains, CISA KEV or abuse.ch."""
     base = default_dir()
     cfg_path = config or (base / "config.yaml")
@@ -305,7 +311,7 @@ def add_source(kind: str = typer.Argument(..., help="rss|ransomware_live|redflag
 def remove_source(kind: str = typer.Argument(..., help="rss|ransomware_live|redflag|kev|abusech"),
                   name: Optional[str] = typer.Option(None, help="Feed name to remove (rss)"),
                   url: Optional[str] = typer.Option(None, help="Feed URL to remove (rss)"),
-                  config: Path = typer.Option(None)):
+                  config: Path = typer.Option(None)) -> None:
     """Remove an RSS feed (by --name or --url), or disable another source."""
     base = default_dir()
     cfg_path = config or (base / "config.yaml")
@@ -345,7 +351,7 @@ def remove_source(kind: str = typer.Argument(..., help="rss|ransomware_live|redf
 
 @app.command("import-feeds")
 def import_feeds(file: Path = typer.Argument(..., help="Path to CSV file (Name,URL,Tags)"),
-                 config: Path = typer.Option(None)):
+                 config: Path = typer.Option(None)) -> None:
     """Import RSS feeds from a CSV file (Name, URL, Tags)"""
     if not file.exists():
         raise typer.BadParameter(f"File not found: {file}")
@@ -385,6 +391,7 @@ def import_feeds(file: Path = typer.Argument(..., help="Path to CSV file (Name,U
 # inventory (the names the dashboard highlights or filters on)
 # --------------------------------------------------------------------------- #
 def _inventory_block(cfg: dict) -> dict:
+    """Return the config's inventory block, with defaults filled in."""
     inv = cfg.setdefault("inventory", {})
     if not isinstance(inv, dict):
         raise typer.BadParameter("inventory config is malformed")
@@ -393,7 +400,8 @@ def _inventory_block(cfg: dict) -> dict:
     return inv
 
 
-def _find_item(items, name):
+def _find_item(items: list[dict], name: str) -> Optional[dict]:
+    """Find an inventory item by name (case-insensitive), or None."""
     key = name.strip().lower()
     for it in items:
         if it["name"].lower() == key:
@@ -402,7 +410,7 @@ def _find_item(items, name):
 
 
 @app.command("inventory-list")
-def inventory_list(config: Path = typer.Option(None)):
+def inventory_list(config: Path = typer.Option(None)) -> None:
     """List inventory items (the names the dashboard highlights or filters on)."""
     cfg_path = config or (default_dir() / "config.yaml")
     data = inv_normalize(yload(cfg_path).get("inventory"))
@@ -421,7 +429,7 @@ def inventory_list(config: Path = typer.Option(None)):
 def inventory_add(name: str = typer.Argument(..., help="Item name, e.g. Fortinet"),
                   aliases: Optional[str] = typer.Option(None, help="comma-separated alternative keywords"),
                   disabled: bool = typer.Option(False, "--disabled", help="Add in a disabled state"),
-                  config: Path = typer.Option(None)):
+                  config: Path = typer.Option(None)) -> None:
     """Add an inventory item, or merge aliases/state into an existing one."""
     cfg_path = config or (default_dir() / "config.yaml")
     cfg = yload(cfg_path)
@@ -447,7 +455,7 @@ def inventory_add(name: str = typer.Argument(..., help="Item name, e.g. Fortinet
 
 @app.command("inventory-remove")
 def inventory_remove(name: str = typer.Argument(..., help="Item name to remove"),
-                     config: Path = typer.Option(None)):
+                     config: Path = typer.Option(None)) -> None:
     """Remove an inventory item by name."""
     cfg_path = config or (default_dir() / "config.yaml")
     cfg = yload(cfg_path)
@@ -463,7 +471,8 @@ def inventory_remove(name: str = typer.Argument(..., help="Item name to remove")
     typer.echo(f"Removed: {name.strip()}")
 
 
-def _inventory_set_enabled(name: str, enabled: bool, config: Optional[Path]):
+def _inventory_set_enabled(name: str, enabled: bool, config: Optional[Path]) -> None:
+    """Toggle an inventory item's enabled flag and save the config."""
     cfg_path = config or (default_dir() / "config.yaml")
     cfg = yload(cfg_path)
     block = _inventory_block(cfg)
@@ -480,14 +489,14 @@ def _inventory_set_enabled(name: str, enabled: bool, config: Optional[Path]):
 
 @app.command("inventory-enable")
 def inventory_enable(name: str = typer.Argument(..., help="Item name to enable"),
-                     config: Path = typer.Option(None)):
+                     config: Path = typer.Option(None)) -> None:
     """Enable an inventory item."""
     _inventory_set_enabled(name, True, config)
 
 
 @app.command("inventory-disable")
 def inventory_disable(name: str = typer.Argument(..., help="Item name to disable"),
-                      config: Path = typer.Option(None)):
+                      config: Path = typer.Option(None)) -> None:
     """Disable an inventory item (kept in config, excluded from matching)."""
     _inventory_set_enabled(name, False, config)
 
@@ -514,7 +523,7 @@ def add_connector(id: str = typer.Option(..., "--id", help="Unique connector id"
                   emojis: bool = typer.Option(True, help="Prefix titles with emojis"),
                   emoji_map: Optional[str] = typer.Option(None, help="inline JSON or path to a JSON file"),
                   batching: Optional[str] = typer.Option(None, help="JSON ex: '{\"enabled\":true,\"max_items\":5}'"),
-                  connectors: Path = typer.Option(None)):
+                  connectors: Path = typer.Option(None)) -> None:
     """Add a connector (teams, discord, telegram, smtp, web or signal)."""
     base = default_dir()
     cx_path = connectors or (base / "connectors.yaml")
@@ -577,7 +586,7 @@ def add_connector(id: str = typer.Option(..., "--id", help="Unique connector id"
 @app.command("remove-connector")
 def remove_connector(id: str = typer.Option(..., "--id", help="Connector id to remove"),
                      connectors: Path = typer.Option(None),
-                     config: Path = typer.Option(None)):
+                     config: Path = typer.Option(None)) -> None:
     """Remove a connector from connectors.yaml (and deactivate it in config.yaml)."""
     base = default_dir()
     cx_path = connectors or (base / "connectors.yaml")
@@ -587,7 +596,7 @@ def remove_connector(id: str = typer.Option(..., "--id", help="Connector id to r
     cx["connectors"] = [c for c in lst if c.get("id") != id]
     ysave(cx_path, cx)
 
-    # Deactivate: drop from transports.use in config.yaml, and warn about routes.
+    # Deactivate, drop from transports.use in config.yaml, and warn about routes.
     cfg_path = config or (base / "config.yaml")
     cfg = yload(cfg_path)
     tcfg = cfg.get("transports")
@@ -613,7 +622,7 @@ def routes_add(name: str = typer.Option(...),
                include_terms: Optional[str] = typer.Option(None, help="comma-separated entity/company names to watch (title/summary/meta)"),
                transports: str = typer.Option(..., help="comma-separated IDs"),
                template: Optional[Path] = typer.Option(None, help="path to template.j2"),
-               config: Path = typer.Option(None)):
+               config: Path = typer.Option(None)) -> None:
     """Add (or replace) a route mapping matched events to transports."""
     base = default_dir()
     cfg_path = config or (base / "config.yaml")
@@ -657,7 +666,7 @@ def channel_add(name: str = typer.Option(..., help="Channel name, e.g. news. Bec
                 brief_min_items: int = typer.Option(3, "--brief-min-items", help="Skip the briefing below N items"),
                 no_route: bool = typer.Option(False, "--no-route", help="Connector only, no route: for a channel that receives briefings and nothing else"),
                 config: Path = typer.Option(None),
-                connectors: Path = typer.Option(None)):
+                connectors: Path = typer.Option(None)) -> None:
     """Wire a whole channel in one command: connector, route, and an optional daily briefing.
 
     Equivalent to add-connector + routes-add + briefing-add, which is four files
@@ -722,7 +731,7 @@ def channel_add(name: str = typer.Option(..., help="Channel name, e.g. news. Bec
 
 @app.command("routes-remove")
 def routes_remove(name: str = typer.Option(..., help="Route name to remove"),
-                  config: Path = typer.Option(None)):
+                  config: Path = typer.Option(None)) -> None:
     """Remove a route from config.yaml by name."""
     base = default_dir()
     cfg_path = config or (base / "config.yaml")
@@ -749,7 +758,7 @@ def briefing_add(name: str = typer.Option(..., help="Unique briefing name"),
                  top_n: int = typer.Option(0, "--top-n", help="rank a numbered Top-N (0 = short 2-4 highlight narrative)"),
                  title: Optional[str] = typer.Option(None, help="fixed message title (optional)"),
                  template: Optional[str] = typer.Option(None, help="path to a briefing template"),
-                 config: Path = typer.Option(None)):
+                 config: Path = typer.Option(None)) -> None:
     """Add (or replace) a periodic LLM briefing in config.yaml."""
     base = default_dir()
     cfg_path = config or (base / "config.yaml")
@@ -786,7 +795,7 @@ def briefing_add(name: str = typer.Option(..., help="Unique briefing name"),
 
 @app.command("briefing-remove")
 def briefing_remove(name: str = typer.Option(..., help="Briefing name to remove"),
-                    config: Path = typer.Option(None)):
+                    config: Path = typer.Option(None)) -> None:
     """Remove a briefing from config.yaml by name."""
     base = default_dir()
     cfg_path = config or (base / "config.yaml")
@@ -802,7 +811,7 @@ def briefing_remove(name: str = typer.Option(..., help="Briefing name to remove"
 def briefing_run(name: Optional[str] = typer.Option(None, help="Only this briefing (forces it)"),
                  all: bool = typer.Option(False, "--all", help="Force all briefings now"),
                  dry_run: bool = typer.Option(False, "--dry-run", help="Print [DRYRUN:BRIEFING], call nothing"),
-                 config: Path = typer.Option(None), connectors: Path = typer.Option(None)):
+                 config: Path = typer.Option(None), connectors: Path = typer.Option(None)) -> None:
     """Send LLM briefings now. No flag = the ones that are due; --name/--all force."""
     base = default_dir()
     cfg = str(config or (base / "config.yaml"))
@@ -836,7 +845,7 @@ def briefing_run(name: Optional[str] = typer.Option(None, help="Only this briefi
     import logging
     log = logging.getLogger("cassandra-cti.briefing")
 
-    async def _go():
+    async def _go() -> int:
         n = await run_briefings(settings, store, transports_by_id, dry=dry, log=log,
                                 force_all=force_all, config_path=cfg)
         for tr in transports_by_id.values():
@@ -855,7 +864,7 @@ def doctor(kind: str = typer.Argument(..., help="connector|config|feeds"),
            id: Optional[str] = typer.Option(None),
            stale_days: int = typer.Option(60, "--stale-days", help="feeds: note a feed whose newest entry is older than this. Research blogs publish every few weeks, so a low value cries wolf"),
            config: Path = typer.Option(None),
-           connectors: Path = typer.Option(None)):
+           connectors: Path = typer.Option(None)) -> None:
     """Validate the config ('doctor config'), send a live test message through a
     connector ('doctor connector --id <id>'), or fetch every configured feed and
     report what came back ('doctor feeds')."""
@@ -889,7 +898,7 @@ def doctor(kind: str = typer.Argument(..., help="connector|config|feeds"),
 
         sem = asyncio.Semaphore(8)
 
-        async def _one(src):
+        async def _one(src: Any) -> tuple:
             async with sem:
                 t0 = _time.monotonic()
                 try:
@@ -898,7 +907,7 @@ def doctor(kind: str = typer.Argument(..., help="connector|config|feeds"),
                 except Exception as e:             # noqa: BLE001 - reported, not raised
                     return src, None, f"{type(e).__name__}: {e}", _time.monotonic() - t0
 
-        async def _all():
+        async def _all() -> list:
             return await asyncio.gather(*(_one(s) for s in srcs))
 
         rows = asyncio.run(_all())
@@ -960,7 +969,7 @@ def doctor(kind: str = typer.Argument(..., help="connector|config|feeds"),
 
         from .util import expand_env
 
-        def _expand(x):
+        def _expand(x: Any) -> Any:
             if isinstance(x, dict):
                 return {k: _expand(v) for k, v in x.items()}
             if isinstance(x, list):
@@ -969,7 +978,7 @@ def doctor(kind: str = typer.Argument(..., help="connector|config|feeds"),
 
         t = build_transport(match.get("type"), _expand(match.get("params", {})))
 
-        async def _t():
+        async def _t() -> None:
             try:
                 await t.send([Event(source="cli:doctor", title="CTI doctor", url="https://example.com", summary="Test OK")])
                 typer.echo("Test message sent successfully")
@@ -1000,7 +1009,7 @@ def _is_loopback_host(host: str) -> bool:
         return False
 
 
-def _do_run(cfg: str, cx: str, only, loop: bool, interval: int,
+def _do_run(cfg: str, cx: str, only: list[str] | None, loop: bool, interval: int,
             web: bool, web_host: str, web_port: int,
             dry_run: bool = False, verbose: bool = False,
             since: Optional[str] = None, no_dedupe: bool = False,
@@ -1035,7 +1044,7 @@ def _do_run(cfg: str, cx: str, only, loop: bool, interval: int,
             web_params["token"] = web_token
         extra_transports = [TransportDef(id="web-dashboard", type="web",
                                          params=web_params)]
-        # Catch-all route: '.' matches any non-empty source name.
+        # Catch-all route, '.' matches any non-empty source name.
         extra_routes = [RouteDef(name="web-dashboard", include_regex=".",
                                  transports=["web-dashboard"])]
         typer.echo(f"Web dashboard: http://{web_host}:{web_port}")
@@ -1044,7 +1053,7 @@ def _do_run(cfg: str, cx: str, only, loop: bool, interval: int,
         # `run --web` serves the dashboard without a token unless one is given.
         # On loopback that is fine (and the server still blocks cross-host writes
         # against DNS rebinding); on any other address it would be reachable from
-        # the network with no authentication, so warn loudly (do not block: a
+        # the network with no authentication, so warn loudly (do not block, a
         # reverse proxy may add its own auth).
         if not _is_loopback_host(web_host) and not web_token:
             typer.echo(
@@ -1057,7 +1066,7 @@ def _do_run(cfg: str, cx: str, only, loop: bool, interval: int,
                 err=True,
             )
 
-    async def _once():
+    async def _once() -> None:
         await run_once(cfg, cx, only_sources=only,
                        extra_transports=extra_transports, extra_routes=extra_routes)
 
@@ -1091,7 +1100,7 @@ def run(config: Path = typer.Option(None), connectors: Path = typer.Option(None)
         inventory_edit: Optional[bool] = typer.Option(
             None, "--inventory-edit/--no-inventory-edit",
             help="Enable/disable the dashboard Inventory management tab for this run "
-                 "(overrides inventory.editable in config; not persisted)")):
+                 "(overrides inventory.editable in config; not persisted)")) -> None:
     """Collect from enabled sources and deliver to routed transports.
 
     Examples:
@@ -1119,7 +1128,7 @@ def run(config: Path = typer.Option(None), connectors: Path = typer.Option(None)
 @app.command("backfill")
 def backfill(to: str = typer.Option(..., help="transport id"),
              since: str = typer.Option(..., help="YYYY-MM-DD or ISO"),
-             config: Path = typer.Option(None), connectors: Path = typer.Option(None)):
+             config: Path = typer.Option(None), connectors: Path = typer.Option(None)) -> None:
     """Replay stored events not yet delivered to a transport (since a date)."""
     base = default_dir()
     cfg_path = str(config or (base / "config.yaml"))
@@ -1142,9 +1151,9 @@ def backfill(to: str = typer.Option(..., help="transport id"),
 
     from .models import Event
 
-    async def _bf():
+    async def _bf() -> None:
         # rows: id, source, url, title, summary, published_at
-        # Carry the stored id rather than recomputing one: the row already knows
+        # Carry the stored id rather than recomputing one, because the row already knows
         # its identity, and a recomputed id drifts the day the identity rules
         # change, marking the delivery under a key the next run will not match.
         evs = [(eid, Event(source=s, title=ti, url=u, summary=su))
@@ -1163,7 +1172,7 @@ def backfill(to: str = typer.Option(..., help="transport id"),
 
 
 @app.command("db-reset")
-def db_reset(config: Path = typer.Option(None), force: bool = typer.Option(False, "--force", "-f", help="Force deletion without confirmation")):
+def db_reset(config: Path = typer.Option(None), force: bool = typer.Option(False, "--force", "-f", help="Force deletion without confirmation")) -> None:
     """Delete the SQLite database file to reset state"""
     base = default_dir()
     cfg_path = str(config or (base / "config.yaml"))
@@ -1202,7 +1211,7 @@ def db_reset(config: Path = typer.Option(None), force: bool = typer.Option(False
 @app.command("seen-clear")
 def seen_clear(source_prefix: Optional[str] = typer.Option(None), before: Optional[str] = typer.Option(None),
                since: Optional[str] = typer.Option(None, help="Clear items seen AFTER this date"),
-               config: Path = typer.Option(None)):
+               config: Path = typer.Option(None)) -> None:
     """Selectively clear dedup history (by source prefix and/or date)."""
     base = default_dir()
     cfg_path = str(config or (base / "config.yaml"))
@@ -1214,15 +1223,16 @@ def seen_clear(source_prefix: Optional[str] = typer.Option(None), before: Option
 
 
 # --------------------------------------------------------------------------- #
-# service: install/manage CassandraCTI as an OS service so `cassandra run`
-# survives crashes and reboots (systemd or OpenRC).
+# The service subcommands install and manage CassandraCTI as an OS service so
+# `cassandra run` survives crashes and reboots (systemd or OpenRC).
 # --------------------------------------------------------------------------- #
 service_app = typer.Typer(no_args_is_help=True,
                           help="Install/manage CassandraCTI as an OS service (systemd or OpenRC).")
 app.add_typer(service_app, name="service")
 
 
-def _resolve_init(init: str):
+def _resolve_init(init: str) -> str:
+    """Resolve the init system, detecting it when `init` is 'auto'."""
     from . import service as svc
     chosen = init if init != "auto" else svc.detect_init()
     if chosen not in ("systemd", "openrc"):
@@ -1243,7 +1253,7 @@ def service_install(
         config: Path = typer.Option(None), connectors: Path = typer.Option(None),
         enable: bool = typer.Option(True, "--enable/--no-enable",
                                     help="Enable + start after writing the unit"),
-        show_only: bool = typer.Option(False, "--show", help="Print the unit and exit; write nothing")):
+        show_only: bool = typer.Option(False, "--show", help="Print the unit and exit; write nothing")) -> None:
     """Generate and install a service unit that keeps `cassandra run` alive.
 
     Examples:
@@ -1307,7 +1317,7 @@ def service_install(
 def service_uninstall(
         name: str = typer.Option("cassandra-cti", "--name", help="Service name"),
         system: bool = typer.Option(True, "--system/--user"),
-        init: str = typer.Option("auto", "--init", help="auto | systemd | openrc")):
+        init: str = typer.Option("auto", "--init", help="auto | systemd | openrc")) -> None:
     """Stop, disable and remove the service unit."""
     from . import service as svc
     chosen = _resolve_init(init)
@@ -1327,7 +1337,7 @@ def service_uninstall(
 def service_status(
         name: str = typer.Option("cassandra-cti", "--name", help="Service name"),
         system: bool = typer.Option(True, "--system/--user"),
-        init: str = typer.Option("auto", "--init", help="auto | systemd | openrc")):
+        init: str = typer.Option("auto", "--init", help="auto | systemd | openrc")) -> None:
     """Show the service status."""
     from . import service as svc
     chosen = _resolve_init(init)
