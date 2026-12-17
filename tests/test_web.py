@@ -9,6 +9,8 @@ from cassandra_cti.transports import REGISTRY
 from cassandra_cti.transports.web import WebTransport, serialize_event
 from cassandra_cti.web.app import DashboardHub, _check_auth, create_app
 from cassandra_cti.web.page import DASHBOARD_PAGE
+from pathlib import Path
+import pytest
 
 
 def _ev(**kw):
@@ -20,21 +22,21 @@ def _ev(**kw):
 class _FakeServer:
     """Stands in for WebDashboardServer, no thread, no socket."""
 
-    def __init__(self):
+    def __init__(self) -> None:
         self.incoming = queue.SimpleQueue()
         self.started = False
         self.db_path = None
 
-    def start(self):
+    def start(self) -> None:
         self.started = True
 
 
-def test_web_in_registry():
+def test_web_in_registry() -> None:
     assert "web" in REGISTRY
     assert REGISTRY["web"] is WebTransport
 
 
-def test_serialize_event():
+def test_serialize_event() -> None:
     ev = _ev(url="https://e/1", summary="sum", tags=["t1"],
              published_at=datetime(2025, 1, 1, tzinfo=timezone.utc))
     d = serialize_event(ev)
@@ -45,7 +47,7 @@ def test_serialize_event():
     assert d["tags"] == ["t1"]
 
 
-def test_dry_run_prints_and_never_starts_server(capsys, monkeypatch):
+def test_dry_run_prints_and_never_starts_server(capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("CTI_DRY_RUN", "1")
     tr = WebTransport()
     asyncio.run(tr.send([_ev()]))
@@ -53,7 +55,7 @@ def test_dry_run_prints_and_never_starts_server(capsys, monkeypatch):
     assert tr._server is None
 
 
-def test_send_pushes_serialized_events():
+def test_send_pushes_serialized_events() -> None:
     tr = WebTransport()
     fake = _FakeServer()
     tr._server = fake
@@ -64,7 +66,7 @@ def test_send_pushes_serialized_events():
     assert fake.incoming.empty()
 
 
-def test_send_late_binds_db_path():
+def test_send_late_binds_db_path() -> None:
     tr = WebTransport(db_path="/tmp/x.db")
     fake = _FakeServer()
     tr._server = fake
@@ -72,7 +74,7 @@ def test_send_late_binds_db_path():
     assert fake.db_path == "/tmp/x.db"
 
 
-def test_store_recent_events_and_stats(tmp_path):
+def test_store_recent_events_and_stats(tmp_path: Path) -> None:
     store = Store(str(tmp_path / "t.db"))
     store.upsert_event("1", "rss:A", "https://e/1", "old", "s1", "2025-01-01T00:00:00Z")
     store.upsert_event("2", "ransomware.live", "https://e/2", "new victim", "s2", "2025-06-01T00:00:00Z")
@@ -96,10 +98,10 @@ def test_store_recent_events_and_stats(tmp_path):
     assert stats["latest"] == "2025-06-01T00:00:00Z"
 
 
-def test_hub_fanout():
+def test_hub_fanout() -> None:
     hub = DashboardHub()
 
-    async def go():
+    async def go() -> None:
         q1, q2 = hub.subscribe(), hub.subscribe()
         hub.publish({"title": "x"})
         assert (await q1.get())["title"] == "x"
@@ -113,7 +115,7 @@ def test_hub_fanout():
     assert [i["title"] for i in hub.recent] == ["x", "y"]
 
 
-def test_auth_check():
+def test_auth_check() -> None:
     def req(headers=None, query=None):
         return SimpleNamespace(headers=headers or {}, query=query or {})
 
@@ -124,14 +126,14 @@ def test_auth_check():
     assert _check_auth(req(query={"token": "nope"}), "s3cret") is False
 
 
-def test_create_app_routes():
+def test_create_app_routes() -> None:
     app = create_app(None, None, DashboardHub())
     paths = {r.resource.canonical for r in app.router.routes()}
     assert {"/", "/api/events", "/api/stats", "/api/stream",
             "/api/meta", "/api/ai/summarize"} <= paths
 
 
-def test_dashboard_page_is_self_contained():
+def test_dashboard_page_is_self_contained() -> None:
     """No CDN: the page must FETCH nothing from the network. A hyperlink is a
     destination the reader may click, not a load, so the AGPL source offer in
     the footer is allowed; every external URL must be an anchor target."""
@@ -150,26 +152,26 @@ def test_dashboard_page_is_self_contained():
     assert externes <= ancres, f"external URL that is not a link: {externes - ancres}"
 
 
-def test_dashboard_page_has_tabs_and_categories():
+def test_dashboard_page_has_tabs_and_categories() -> None:
     for token in ("Overview", "Ransomware", "Vulnerabilities", "IOCs", "--vuln", "--ioc", "/api/meta"):
         assert token in DASHBOARD_PAGE
 
 
-def test_dashboard_inventory_match_mode_is_honored():
+def test_dashboard_inventory_match_mode_is_honored() -> None:
     """The INV toggle must respect match_mode: only 'filter' removes non-matches,
     'highlight' keeps every event and just emphasizes matches."""
     assert "m.inventory.mode" in DASHBOARD_PAGE           # client reads the mode
     assert 'invMode === "filter"' in DASHBOARD_PAGE       # filter-only removal
 
 
-def test_serialize_event_includes_meta():
+def test_serialize_event_includes_meta() -> None:
     ev = _ev(raw={"group_name": "qilin", "country": "US", "activity": "Manufacturing"})
     d = serialize_event(ev)
     assert d["meta"]["group_name"] == "qilin"
     assert d["meta"]["activity"] == "Manufacturing"
 
 
-def test_store_persists_tags_and_meta_and_extended_stats(tmp_path):
+def test_store_persists_tags_and_meta_and_extended_stats(tmp_path: Path) -> None:
     store = Store(str(tmp_path / "m.db"))
     store.upsert_event("k1", "cisa.kev", "https://e/k1", "CVE-2025-1", "s", "2025-06-01T00:00:00Z",
                        tags=["kev", "ransomware"], meta={"cve": "CVE-2025-1", "vendor": "Acme"})

@@ -7,7 +7,7 @@ def _route(name, **kw):
     return RouteDef(name=name, transports=[name + "-t"], **kw)
 
 
-def test_event_fans_out_to_every_matching_route():
+def test_event_fans_out_to_every_matching_route() -> None:
     routes = [
         _route("cert", include_tags=["cert"]),
         _route("firehose", include_sources=["rss:"]),
@@ -17,7 +17,7 @@ def test_event_fans_out_to_every_matching_route():
     assert [m.name for m in r.match(ev)] == ["cert", "firehose"]
 
 
-def test_source_prefix_vs_exact_match():
+def test_source_prefix_vs_exact_match() -> None:
     routes = [
         _route("prefix", include_sources=["rss:"]),
         _route("exact", include_sources=["ransomware.live"]),
@@ -27,13 +27,13 @@ def test_source_prefix_vs_exact_match():
     assert [m.name for m in r.match(Event(source="ransomware.live", title="t"))] == ["exact"]
 
 
-def test_regex_matches_on_title():
+def test_regex_matches_on_title() -> None:
     r = Router([_route("crit", include_regex="(?i)cve")], {})
     assert len(r.match(Event(source="rss:X", title="New CVE-2025-1"))) == 1
     assert len(r.match(Event(source="rss:X", title="nothing here"))) == 0
 
 
-def test_include_terms_matches_title_summary_and_meta():
+def test_include_terms_matches_title_summary_and_meta() -> None:
     r = Router([_route("watch", include_terms=["Credit Agricole", "BNP"])], {})
     # in the title
     assert len(r.match(Event(source="rss:X", title="Credit Agricole hit by qilin"))) == 1
@@ -46,12 +46,12 @@ def test_include_terms_matches_title_summary_and_meta():
     assert len(r.match(Event(source="rss:X", title="unrelated news", summary="nothing"))) == 0
 
 
-def test_include_terms_is_accent_and_case_insensitive():
+def test_include_terms_is_accent_and_case_insensitive() -> None:
     r = Router([_route("watch", include_terms=["credit agricole"])], {})
     assert len(r.match(Event(source="rss:X", title="Crédit Agricole piraté"))) == 1
 
 
-def test_include_terms_fans_out_with_other_selectors():
+def test_include_terms_fans_out_with_other_selectors() -> None:
     routes = [_route("entity", include_terms=["Gouvernement"]),
               _route("cert", include_tags=["cert"])]
     r = Router(routes, {})

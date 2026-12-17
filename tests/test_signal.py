@@ -18,19 +18,19 @@ def _t(**kw):
 def _capture(tr):
     box = {}
 
-    async def fake_post(payload):
+    async def fake_post(payload) -> None:
         box["payload"] = payload
 
     tr._post = fake_post
     return box
 
 
-def test_dry_run_prints_and_skips_post(capsys):
+def test_dry_run_prints_and_skips_post(capsys: pytest.CaptureFixture[str]) -> None:
     tr = _t()
     import os
     os.environ["CTI_DRY_RUN"] = "1"
 
-    async def boom(payload):
+    async def boom(payload) -> None:
         raise AssertionError("_post must not be called during dry run")
 
     tr._post = boom
@@ -38,7 +38,7 @@ def test_dry_run_prints_and_skips_post(capsys):
     assert "[DRYRUN:SIGNAL]" in capsys.readouterr().out
 
 
-def test_payload_shape_number_and_group():
+def test_payload_shape_number_and_group() -> None:
     tr = _t()
     box = _capture(tr)
     asyncio.run(tr.send([Event(source="cisa.kev", title="CVE-1", url="https://e/1", summary="body")]))
@@ -49,7 +49,7 @@ def test_payload_shape_number_and_group():
     assert "CVE-1" in p["message"] and "https://e/1" in p["message"]
 
 
-def test_recipients_accepts_comma_string():
+def test_recipients_accepts_comma_string() -> None:
     tr = _t(recipients="+33611111111, group.AAA=")
     assert tr.recipients == ["+33611111111", "group.AAA="]
 
@@ -59,14 +59,14 @@ def test_recipients_accepts_comma_string():
     ["group.AAA="],                          # group only
     ["+33611111111", "group.AAA="],          # both
 ])
-def test_recipients_number_group_or_both(recips):
+def test_recipients_number_group_or_both(recips) -> None:
     tr = _t(recipients=recips)
     box = _capture(tr)
     asyncio.run(tr.send([Event(source="s", title="t", summary="b")]))
     assert box["payload"]["recipients"] == recips
 
 
-def test_multi_event_render_lists_titles():
+def test_multi_event_render_lists_titles() -> None:
     tr = _t()
     box = _capture(tr)
     evs = [Event(source="s", title="t1", url="https://e/1"),
@@ -76,7 +76,7 @@ def test_multi_event_render_lists_titles():
     assert "t1" in msg and "t2" in msg
 
 
-def test_text_mode_only_when_set():
+def test_text_mode_only_when_set() -> None:
     box = _capture(_t := SignalTransport(api_url="http://x", number="+1",
                                          recipients=["+2"], emojis=False, throttle_ms=0))
     asyncio.run(_t.send([Event(source="s", title="t", summary="b")]))
@@ -93,6 +93,6 @@ def test_text_mode_only_when_set():
     {"api_url": "http://x", "number": "", "recipients": ["+2"]},
     {"api_url": "http://x", "number": "+1", "recipients": []},
 ])
-def test_missing_config_raises(kw):
+def test_missing_config_raises(kw) -> None:
     with pytest.raises(ValueError):
         SignalTransport(**kw)

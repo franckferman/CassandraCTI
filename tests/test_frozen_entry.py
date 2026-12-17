@@ -8,9 +8,10 @@ import sys
 
 import cassandra_cti.frozen_entry as fe
 from cassandra_cti.gui import runner
+import pytest
 
 
-def test_sentinel_routes_to_cli(monkeypatch):
+def test_sentinel_routes_to_cli(monkeypatch: pytest.MonkeyPatch) -> None:
     called = {}
     monkeypatch.setattr(fe, "_run_cli", lambda: called.setdefault("cli", True))
 
@@ -26,7 +27,7 @@ def test_sentinel_routes_to_cli(monkeypatch):
     assert sys.argv == ["cassandra", "run", "--help"]
 
 
-def test_no_sentinel_routes_to_gui(monkeypatch):
+def test_no_sentinel_routes_to_gui(monkeypatch: pytest.MonkeyPatch) -> None:
     called = {}
     monkeypatch.setattr(fe, "_run_cli", lambda: called.setdefault("cli", True))
 
@@ -40,18 +41,18 @@ def test_no_sentinel_routes_to_gui(monkeypatch):
     assert called == {"gui": True}
 
 
-def test_runner_frozen_branch(monkeypatch):
+def test_runner_frozen_branch(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(sys, "frozen", True, raising=False)
     monkeypatch.setattr(sys, "executable", "/opt/cassandra/cassandra")
     assert runner.resolve_cli_bin() == ["/opt/cassandra/cassandra", runner.FROZEN_CLI_ARG]
 
 
-def test_runner_not_frozen_never_uses_sentinel(monkeypatch):
+def test_runner_not_frozen_never_uses_sentinel(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(sys, "frozen", False, raising=False)
     assert runner.FROZEN_CLI_ARG not in runner.resolve_cli_bin()
 
 
-def test_selftest_reports_diagnostics(monkeypatch, capsys):
+def test_selftest_reports_diagnostics(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
     import json
     monkeypatch.setattr(sys, "argv", ["cassandra", fe.SELFTEST_ARG])
     assert fe.main() == 0

@@ -7,18 +7,19 @@ import asyncio
 import logging
 
 from cassandra_cti.sources.ransomware_press import RansomwarePress
+import pytest
 
 
-def test_fetch_without_key_returns_empty_and_does_not_raise():
+def test_fetch_without_key_returns_empty_and_does_not_raise() -> None:
     src = RansomwarePress(api_key="")
     assert src.api_key == ""
     assert asyncio.run(src.fetch()) == []
 
 
-def test_fetch_swallows_get_json_error(caplog):
+def test_fetch_swallows_get_json_error(caplog: pytest.LogCaptureFixture) -> None:
     src = RansomwarePress(api_key="realkey")
 
-    async def _boom(path):
+    async def _boom(path) -> None:
         raise RuntimeError("upstream 500")
 
     src._get_json = _boom

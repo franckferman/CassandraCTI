@@ -38,7 +38,7 @@ def _kev(**kw):
     return src
 
 
-def test_cisa_kev_maps_fields_and_tags():
+def test_cisa_kev_maps_fields_and_tags() -> None:
     evs = asyncio.run(_kev(lookback_days=0).fetch())
     e = {x.raw["cve"]: x for x in evs}["CVE-2026-1"]
     assert e.source == "cisa.kev"
@@ -48,13 +48,13 @@ def test_cisa_kev_maps_fields_and_tags():
     assert e.url == "https://nvd.nist.gov/vuln/detail/CVE-2026-1"
 
 
-def test_cisa_kev_lookback_drops_old_cves():
+def test_cisa_kev_lookback_drops_old_cves() -> None:
     cves = {x.raw["cve"] for x in asyncio.run(_kev(lookback_days=365).fetch())}
     assert "CVE-2026-1" in cves          # recent, kept
     assert "CVE-2019-9" not in cves      # 900 days old, dropped
 
 
-def test_cisa_kev_max_items_caps():
+def test_cisa_kev_max_items_caps() -> None:
     assert len(asyncio.run(_kev(lookback_days=0, max_items=1).fetch())) == 1
 
 
@@ -70,7 +70,7 @@ def _abusech(payload, **kw):
     return src
 
 
-def test_abusech_feodo_parses_c2():
+def test_abusech_feodo_parses_c2() -> None:
     payload = json.dumps([{"ip_address": "1.2.3.4", "port": 443, "malware": "Emotet",
                            "country": "US", "status": "online",
                            "last_online": "2026-08-01 10:00:00",
@@ -82,7 +82,7 @@ def test_abusech_feodo_parses_c2():
     assert e.raw["ioc"] == "1.2.3.4:443" and e.raw["malware"] == "Emotet" and e.raw["feed"] == "feodo"
 
 
-def test_abusech_urlhaus_parses_csv():
+def test_abusech_urlhaus_parses_csv() -> None:
     csv = (b'# header comment\n'
            b'"1","2026-08-01 10:00:00","http://evil.test/x","online","2026-08-02",'
            b'"malware_download","emotet,exe","https://urlhaus.abuse.ch/url/1/"\n')
@@ -93,7 +93,7 @@ def test_abusech_urlhaus_parses_csv():
     assert e.url == "https://urlhaus.abuse.ch/url/1/"
 
 
-def test_abusech_threatfox_unique_url_per_ioc():
+def test_abusech_threatfox_unique_url_per_ioc() -> None:
     payload = json.dumps({"data": [{"id": 123, "ioc": "5.6.7.8:80", "ioc_type": "ip:port",
                                     "malware_printable": "Qakbot", "confidence_level": 90,
                                     "first_seen": "2026-08-01 10:00:00",
@@ -105,11 +105,11 @@ def test_abusech_threatfox_unique_url_per_ioc():
     assert e.url == "https://threatfox.abuse.ch/ioc/123/"
 
 
-def test_abusech_threatfox_noop_without_key():
+def test_abusech_threatfox_noop_without_key() -> None:
     assert asyncio.run(AbuseCh(api_key=None, feeds=["threatfox"])._threatfox()) == []
 
 
-def test_abusech_malwarebazaar_parses_hash():
+def test_abusech_malwarebazaar_parses_hash() -> None:
     h = "a" * 64
     payload = json.dumps({"data": [{"sha256_hash": h, "signature": "Emotet",
                                     "file_type": "exe", "file_name": "x.exe",
@@ -121,7 +121,7 @@ def test_abusech_malwarebazaar_parses_hash():
     assert e.url == "https://bazaar.abuse.ch/sample/" + h + "/"
 
 
-def test_abusech_fetch_interleaves_feeds():
+def test_abusech_fetch_interleaves_feeds() -> None:
     # feodo (public) + threatfox (keyed) both return one item -> round-robin gives both
     feodo = [{"ip_address": "1.1.1.1", "port": 1, "malware": "M", "status": "online",
               "last_online": "2026-08-01 10:00:00"}]

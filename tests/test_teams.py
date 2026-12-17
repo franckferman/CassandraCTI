@@ -15,18 +15,18 @@ def _capture(tr):
     """Replace the instance _post with a capturing no-op (fully offline)."""
     box = {}
 
-    async def fake_post(payload):
+    async def fake_post(payload) -> None:
         box["payload"] = payload
 
     tr._post = fake_post
     return box
 
 
-def test_dry_run_prints_and_skips_post(capsys, monkeypatch):
+def test_dry_run_prints_and_skips_post(capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("CTI_DRY_RUN", "1")
     tr = _t()
 
-    async def boom(payload):
+    async def boom(payload) -> None:
         raise AssertionError("_post must not be called during dry run")
 
     tr._post = boom
@@ -34,7 +34,7 @@ def test_dry_run_prints_and_skips_post(capsys, monkeypatch):
     assert "[DRYRUN:TEAMS]" in capsys.readouterr().out
 
 
-def test_messagecard_shape_single_event_with_url():
+def test_messagecard_shape_single_event_with_url() -> None:
     tr = _t(emojis=False)
     box = _capture(tr)
     ev = Event(source="s", title="t", url="https://e.com/x", summary="body")
@@ -51,14 +51,14 @@ def test_messagecard_shape_single_event_with_url():
     assert actions[0]["targets"][0]["uri"] == "https://e.com/x"
 
 
-def test_no_openuri_for_single_event_without_url():
+def test_no_openuri_for_single_event_without_url() -> None:
     tr = _t(emojis=False)
     box = _capture(tr)
     asyncio.run(tr.send([Event(source="s", title="t", summary="body")]))
     assert box["payload"]["potentialAction"] == []
 
 
-def test_no_openuri_for_multi_event():
+def test_no_openuri_for_multi_event() -> None:
     tr = _t(emojis=False)
     box = _capture(tr)
     events = [
@@ -69,17 +69,17 @@ def test_no_openuri_for_multi_event():
     assert box["payload"]["potentialAction"] == []
 
 
-def test_throttle_ms_clamped_to_1000():
+def test_throttle_ms_clamped_to_1000() -> None:
     tr = _t(throttle_ms=100)
     assert tr.throttle_ms == 1000
 
 
-def test_429_is_retried_and_honours_retry_after(monkeypatch):
+def test_429_is_retried_and_honours_retry_after(monkeypatch: pytest.MonkeyPatch) -> None:
     tr = _t()
 
     slept = []
 
-    async def fake_sleep(seconds, *args, **kwargs):
+    async def fake_sleep(seconds, *args, **kwargs) -> None:
         slept.append(seconds)
 
     monkeypatch.setattr(asyncio, "sleep", fake_sleep)
@@ -104,7 +104,7 @@ def test_429_is_retried_and_honours_retry_after(monkeypatch):
             calls["n"] += 1
             return FakeResp()
 
-    async def noop_ensure():
+    async def noop_ensure() -> None:
         pass
 
     monkeypatch.setattr(tr, "_ensure_session", noop_ensure)

@@ -12,10 +12,12 @@ import yaml
 
 import cassandra_cti.main as main
 from cassandra_cti.models import Event
+from pathlib import Path
+import pytest
 
 
 class FakeSource:
-    def __init__(self, source, events):
+    def __init__(self, source, events) -> None:
         self.source = source
         self._events = events
 
@@ -24,22 +26,22 @@ class FakeSource:
 
 
 class FakeTransport:
-    def __init__(self, batch_cfg=None):
+    def __init__(self, batch_cfg=None) -> None:
         self.batch_cfg = batch_cfg or {}
         self.sent = []
 
-    async def send(self, chunk, title=None, template_text=None):
+    async def send(self, chunk, title=None, template_text=None) -> None:
         self.sent.append({
             "chunk": list(chunk),
             "title": title,
             "template_text": template_text,
         })
 
-    async def aclose(self):
+    async def aclose(self) -> None:
         pass
 
 
-def _cfg(tmp_path, routes, filters=None):
+def _cfg(tmp_path: Path, routes, filters=None):
     data = {
         "schema_version": 1,
         "sources": {},
@@ -54,11 +56,11 @@ def _cfg(tmp_path, routes, filters=None):
     return str(cfg)
 
 
-def _db(tmp_path):
+def _db(tmp_path: Path):
     return str(tmp_path / "cti.db")
 
 
-def _run(cfg, monkeypatch, sources, batch_cfg=None, only_sources=None):
+def _run(cfg, monkeypatch: pytest.MonkeyPatch, sources, batch_cfg=None, only_sources=None):
     built = []
 
     def fake_build_transport(ttype, params):
@@ -109,7 +111,7 @@ def _route(**kw):
 
 # --- title deny filter --------------------------------------------------------
 
-def test_title_deny_filter_drops_matches_case_insensitive(tmp_path, monkeypatch):
+def test_title_deny_filter_drops_matches_case_insensitive(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     events = [
         Event(source="rss:X", title="Sponsored ad", url="https://e/1"),
         Event(source="rss:X", title="Critical CVE-2025-1", url="https://e/2"),
@@ -126,7 +128,7 @@ def test_title_deny_filter_drops_matches_case_insensitive(tmp_path, monkeypatch)
 
 # --- title allow filter -------------------------------------------------------
 
-def test_title_allow_filter_only_matches_pass(tmp_path, monkeypatch):
+def test_title_allow_filter_only_matches_pass(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     events = [
         Event(source="rss:X", title="New CVE alert", url="https://e/1"),
         Event(source="rss:X", title="Random news", url="https://e/2"),
@@ -140,7 +142,7 @@ def test_title_allow_filter_only_matches_pass(tmp_path, monkeypatch):
     assert _sent_titles(built[0]) == ["New CVE alert"]
 
 
-def test_title_allow_and_deny_compose(tmp_path, monkeypatch):
+def test_title_allow_and_deny_compose(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     events = [
         Event(source="rss:X", title="CVE alert", url="https://e/1"),
         Event(source="rss:X", title="Sponsored CVE roundup", url="https://e/2"),
@@ -157,7 +159,7 @@ def test_title_allow_and_deny_compose(tmp_path, monkeypatch):
 
 # --- max_items_per_source cap -------------------------------------------------
 
-def test_max_items_per_source_caps_per_event_source(tmp_path, monkeypatch):
+def test_max_items_per_source_caps_per_event_source(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     events = [
         Event(source="rss:A", title="a1", url="https://e/a1"),
         Event(source="rss:A", title="a2", url="https://e/a2"),
@@ -177,7 +179,7 @@ def test_max_items_per_source_caps_per_event_source(tmp_path, monkeypatch):
 
 # --- since filter via CTI_SINCE -----------------------------------------------
 
-def test_since_filter_drops_old_keeps_none_and_treats_naive_as_utc(tmp_path, monkeypatch):
+def test_since_filter_drops_old_keeps_none_and_treats_naive_as_utc(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     events = [
         Event(source="rss:X", title="old", url="https://e/old",
               published_at=datetime(2025, 1, 1)),
@@ -196,7 +198,7 @@ def test_since_filter_drops_old_keeps_none_and_treats_naive_as_utc(tmp_path, mon
 
 # --- batching (route without template) ----------------------------------------
 
-def test_batching_chunks_without_template(tmp_path, monkeypatch):
+def test_batching_chunks_without_template(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     cfg = _cfg(tmp_path, routes=[_route(name="all", include_sources=["rss:"])])
     built = _run(
         cfg, monkeypatch, [("rss:", _events(12))],
@@ -209,7 +211,7 @@ def test_batching_chunks_without_template(tmp_path, monkeypatch):
 
 # --- templated route must not batch-drop events -------------------------------
 
-def test_templated_route_sends_one_per_message_no_loss(tmp_path, monkeypatch):
+def test_templated_route_sends_one_per_message_no_loss(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     tpl = tmp_path / "tpl.j2"
     tpl.write_text("HELLO {{ x }}")
     cfg = _cfg(
@@ -228,7 +230,7 @@ def test_templated_route_sends_one_per_message_no_loss(tmp_path, monkeypatch):
 
 # --- dedup --------------------------------------------------------------------
 
-def test_dedup_persists_and_no_dedupe_bypasses(tmp_path, monkeypatch):
+def test_dedup_persists_and_no_dedupe_bypasses(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     ev = Event(source="rss:X", title="t", url="https://e/1")
     cfg = _cfg(tmp_path, routes=[_route(name="all", include_sources=["rss:"])])
 
@@ -246,7 +248,7 @@ def test_dedup_persists_and_no_dedupe_bypasses(tmp_path, monkeypatch):
 
 # --- in-run same-transport dedup ----------------------------------------------
 
-def test_shared_transport_delivered_once_per_run(tmp_path, monkeypatch):
+def test_shared_transport_delivered_once_per_run(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     ev = Event(source="rss:X", title="CVE thing", url="https://e/1")
     cfg = _cfg(
         tmp_path,
@@ -263,7 +265,7 @@ def test_shared_transport_delivered_once_per_run(tmp_path, monkeypatch):
 
 # --- template loading ---------------------------------------------------------
 
-def test_template_file_text_passed_to_send(tmp_path, monkeypatch):
+def test_template_file_text_passed_to_send(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     tpl = tmp_path / "tpl.j2"
     tpl.write_text("BODY {{ title }}")
     cfg = _cfg(
@@ -277,7 +279,7 @@ def test_template_file_text_passed_to_send(tmp_path, monkeypatch):
     assert _deliveries_ok(_db(tmp_path)) == 1
 
 
-def test_missing_template_warns_but_still_sends(tmp_path, monkeypatch):
+def test_missing_template_warns_but_still_sends(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     missing = str(tmp_path / "nope.j2")
     cfg = _cfg(
         tmp_path,
@@ -292,7 +294,7 @@ def test_missing_template_warns_but_still_sends(tmp_path, monkeypatch):
 
 # --- only_sources filter ------------------------------------------------------
 
-def test_only_sources_keeps_prefix_and_exact_matches(tmp_path, monkeypatch):
+def test_only_sources_keeps_prefix_and_exact_matches(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     sources = [
         ("rss:Krebs", [Event(source="rss:Krebs", title="krebs", url="https://e/k")]),
         ("ransomware.live", [Event(source="ransomware.live", title="rw", url="https://e/r")]),

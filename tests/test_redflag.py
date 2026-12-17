@@ -1,6 +1,7 @@
 import asyncio
 
 from cassandra_cti.sources.redflag import RedFlagDomains
+import pytest
 
 INDEX = """<html><body>
 <a href="2026-07-04.txt">x</a>
@@ -10,14 +11,14 @@ INDEX = """<html><body>
 </body></html>"""
 
 
-def test_pick_recent_rejects_absolute_ssrf_and_nondate_hrefs():
+def test_pick_recent_rejects_absolute_ssrf_and_nondate_hrefs() -> None:
     # Every file in the index predates the lookback, so this exercises the
     # fallback: the newest *relative* date file, never the absolute 169.254 href.
     urls = RedFlagDomains()._pick_recent(INDEX)
     assert urls == ["https://dl.red.flag.domains/daily/2026-07-05.txt"]
 
 
-def test_pick_recent_returns_every_missed_day_oldest_first():
+def test_pick_recent_returns_every_missed_day_oldest_first() -> None:
     """Taking only the newest file loses one list per day of downtime, with
     nothing to notice it by: the next pass finds a newer file and the gap stays."""
     from datetime import datetime, timedelta, timezone
@@ -27,7 +28,7 @@ def test_pick_recent_returns_every_missed_day_oldest_first():
     assert [u.rsplit("/", 1)[-1] for u in urls] == [f"{j}.txt" for j in days[1:]]
 
 
-def test_a_file_already_seen_is_not_downloaded_again(monkeypatch):
+def test_a_file_already_seen_is_not_downloaded_again(monkeypatch: pytest.MonkeyPatch) -> None:
     from datetime import datetime, timezone
     day = datetime.now(timezone.utc).strftime("%Y-%m-%d")
     index = f'<html><a href="{day}.txt">x</a></html>'
@@ -44,7 +45,7 @@ def test_a_file_already_seen_is_not_downloaded_again(monkeypatch):
     assert sum(1 for u in calls if u.endswith(".txt")) == 1
 
 
-def test_fetch_parses_domains_and_skips_indented_comments(monkeypatch):
+def test_fetch_parses_domains_and_skips_indented_comments(monkeypatch: pytest.MonkeyPatch) -> None:
     src = RedFlagDomains()
 
     async def fake_dl(url):

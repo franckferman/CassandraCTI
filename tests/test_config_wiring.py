@@ -6,9 +6,10 @@ from pydantic import ValidationError
 
 from cassandra_cti.config import load_settings
 from cassandra_cti.config_schema import SettingsModel
+from pathlib import Path
 
 
-def test_use_connector_is_loaded_with_env_expanded_params(tmp_path, monkeypatch):
+def test_use_connector_is_loaded_with_env_expanded_params(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("MY_HOOK", "https://hooks.example/abc")
     connectors = tmp_path / "connectors.yaml"
     connectors.write_text(
@@ -36,7 +37,7 @@ transports:
     assert t.params["webhook_url"] == "https://hooks.example/abc"
 
 
-def test_inline_transport_pops_id_and_sets_type(tmp_path):
+def test_inline_transport_pops_id_and_sets_type(tmp_path: Path) -> None:
     cfg = tmp_path / "config.yaml"
     cfg.write_text(
         """
@@ -56,7 +57,7 @@ transports:
     assert t.params["webhook_url"] == "https://teams.example/hook"
 
 
-def test_nested_env_expansion_missing_var_left_literal(tmp_path, monkeypatch):
+def test_nested_env_expansion_missing_var_left_literal(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("KNOWN", "hello")
     cfg = tmp_path / "config.yaml"
     cfg.write_text(
@@ -80,7 +81,7 @@ routes:
     assert r.include_regex == "hello-${MISSING}"
 
 
-def test_missing_connectors_file_does_not_crash(tmp_path):
+def test_missing_connectors_file_does_not_crash(tmp_path: Path) -> None:
     cfg = tmp_path / "config.yaml"
     cfg.write_text(
         """
@@ -94,6 +95,6 @@ transports:
     assert settings.transports == []
 
 
-def test_settings_model_rejects_route_without_name():
+def test_settings_model_rejects_route_without_name() -> None:
     with pytest.raises(ValidationError):
         SettingsModel(routes=[{"transports": ["t1"]}])

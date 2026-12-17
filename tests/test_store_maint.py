@@ -7,10 +7,11 @@ writes so ``last_seen_at`` / ``published_at`` are exact and deterministic.
 import sqlite3
 
 from cassandra_cti.store import Store
+from pathlib import Path
 
 
 def _seed_event(path, eid, source, published_at, first_seen, last_seen,
-                url="u", title="t", summary="s"):
+                url="u", title="t", summary="s") -> None:
     con = sqlite3.connect(path)
     with con:
         con.execute(
@@ -55,7 +56,7 @@ def _delivery_event_ids(path):
     return ids
 
 
-def test_upsert_conflict_updates_fields_and_coalesces_published(tmp_path):
+def test_upsert_conflict_updates_fields_and_coalesces_published(tmp_path: Path) -> None:
     path = str(tmp_path / "s.db")
     s = Store(path)
     # Seed with an old first/last_seen and a concrete published_at.
@@ -81,7 +82,7 @@ def test_upsert_conflict_updates_fields_and_coalesces_published(tmp_path):
     assert last_seen > "2020-01-01T00:00:00Z"
 
 
-def test_upsert_conflict_overwrites_published_when_not_null(tmp_path):
+def test_upsert_conflict_overwrites_published_when_not_null(tmp_path: Path) -> None:
     path = str(tmp_path / "s.db")
     s = Store(path)
     _seed_event(path, "e1", "rss", "2021-05-05T00:00:00Z",
@@ -91,7 +92,7 @@ def test_upsert_conflict_overwrites_published_when_not_null(tmp_path):
     assert published_at == "2022-09-09T00:00:00Z"
 
 
-def test_purge_ttl_removes_stale_and_cascades_deliveries(tmp_path):
+def test_purge_ttl_removes_stale_and_cascades_deliveries(tmp_path: Path) -> None:
     path = str(tmp_path / "s.db")
     s = Store(path)
     # Stale: last_seen far in the past. Fresh: far in the future so it is
@@ -111,7 +112,7 @@ def test_purge_ttl_removes_stale_and_cascades_deliveries(tmp_path):
     assert _delivery_event_ids(path) == {"fresh"}
 
 
-def test_unsent_since_filters_and_orders(tmp_path):
+def test_unsent_since_filters_and_orders(tmp_path: Path) -> None:
     path = str(tmp_path / "s.db")
     s = Store(path)
     since = "2023-06-01T00:00:00Z"
@@ -151,7 +152,7 @@ def _seed_clear_fixture(path):
     return s
 
 
-def test_clear_seen_prefix_and_before(tmp_path):
+def test_clear_seen_prefix_and_before(tmp_path: Path) -> None:
     path = str(tmp_path / "s.db")
     s = _seed_clear_fixture(path)
     # source LIKE rss:A% AND last_seen_at < cutoff -> only the old e1.
@@ -159,7 +160,7 @@ def test_clear_seen_prefix_and_before(tmp_path):
     assert _event_ids(path) == {"e2", "e3"}
 
 
-def test_clear_seen_prefix_and_since(tmp_path):
+def test_clear_seen_prefix_and_since(tmp_path: Path) -> None:
     path = str(tmp_path / "s.db")
     s = _seed_clear_fixture(path)
     # source LIKE rss:A% AND last_seen_at > cutoff -> only the new e2.
@@ -167,7 +168,7 @@ def test_clear_seen_prefix_and_since(tmp_path):
     assert _event_ids(path) == {"e1", "e3"}
 
 
-def test_clear_seen_prefix_only(tmp_path):
+def test_clear_seen_prefix_only(tmp_path: Path) -> None:
     path = str(tmp_path / "s.db")
     s = _seed_clear_fixture(path)
     # All rss:A% events regardless of time.
@@ -175,7 +176,7 @@ def test_clear_seen_prefix_only(tmp_path):
     assert _event_ids(path) == {"e3"}
 
 
-def test_clear_seen_before_only(tmp_path):
+def test_clear_seen_before_only(tmp_path: Path) -> None:
     path = str(tmp_path / "s.db")
     s = _seed_clear_fixture(path)
     # last_seen_at < cutoff across every source.
@@ -183,7 +184,7 @@ def test_clear_seen_before_only(tmp_path):
     assert _event_ids(path) == {"e2"}
 
 
-def test_clear_seen_since_only(tmp_path):
+def test_clear_seen_since_only(tmp_path: Path) -> None:
     path = str(tmp_path / "s.db")
     s = _seed_clear_fixture(path)
     # last_seen_at > cutoff across every source.
@@ -191,14 +192,14 @@ def test_clear_seen_since_only(tmp_path):
     assert _event_ids(path) == {"e1", "e3"}
 
 
-def test_clear_seen_no_args_deletes_nothing(tmp_path):
+def test_clear_seen_no_args_deletes_nothing(tmp_path: Path) -> None:
     path = str(tmp_path / "s.db")
     s = _seed_clear_fixture(path)
     s.clear_seen(None, None, None)
     assert _event_ids(path) == {"e1", "e2", "e3"}
 
 
-def test_delivered_ok_false_for_failed_delivery(tmp_path):
+def test_delivered_ok_false_for_failed_delivery(tmp_path: Path) -> None:
     path = str(tmp_path / "s.db")
     s = Store(path)
     s.upsert_event("e1", "rss", "u", "t", "s", None)

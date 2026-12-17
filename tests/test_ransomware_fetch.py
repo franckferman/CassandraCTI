@@ -16,12 +16,12 @@ def _live(**kw):
     return RansomwareLive(**params)
 
 
-def test_fetch_pro_error_falls_back_to_v2():
+def test_fetch_pro_error_falls_back_to_v2() -> None:
     src = _live(api_key="k")
     v2_events = [Event(source="ransomware.live", title="from v2")]
     calls = []
 
-    async def pro():
+    async def pro() -> None:
         calls.append("pro")
         raise RuntimeError("pro down")
 
@@ -41,7 +41,7 @@ def test_fetch_pro_error_falls_back_to_v2():
     assert calls == ["pro", "v2"]        # posts never reached
 
 
-def test_fetch_pro_empty_falls_through_to_v2():
+def test_fetch_pro_empty_falls_through_to_v2() -> None:
     src = _live(api_key="k")
     v2_events = [Event(source="ransomware.live", title="from v2")]
     calls = []
@@ -66,11 +66,11 @@ def test_fetch_pro_empty_falls_through_to_v2():
     assert calls == ["pro", "v2"]        # empty pro result falls through
 
 
-def test_fetch_all_backends_fail_returns_empty_and_no_raise():
+def test_fetch_all_backends_fail_returns_empty_and_no_raise() -> None:
     src = _live(api_key="k")
     calls = []
 
-    async def boom():
+    async def boom() -> None:
         calls.append("x")
         raise RuntimeError("backend down")
 
@@ -82,7 +82,7 @@ def test_fetch_all_backends_fail_returns_empty_and_no_raise():
     assert len(calls) == 3               # all three attempted
 
 
-def test_chain_order_with_and_without_api_key():
+def test_chain_order_with_and_without_api_key() -> None:
     with_key = [n for n, _ in RansomwareLive(api_key="k")._chain()]
     without_key = [n for n, _ in RansomwareLive()._chain()]
     assert with_key == ["pro", "v2", "posts"]

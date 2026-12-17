@@ -1,7 +1,8 @@
 from cassandra_cti.store import Store
+from pathlib import Path
 
 
-def test_delivery_is_tracked_per_transport(tmp_path):
+def test_delivery_is_tracked_per_transport(tmp_path: Path) -> None:
     s = Store(str(tmp_path / "s.db"))
     s.upsert_event("e1", "rss:X", "https://x/1", "Title", "sum", None)
     assert s.delivered_ok("e1", "t1") is False
@@ -11,7 +12,7 @@ def test_delivery_is_tracked_per_transport(tmp_path):
     assert s.delivered_ok("e1", "t2") is False
 
 
-def test_clear_seen_by_prefix_removes_event_and_delivery(tmp_path):
+def test_clear_seen_by_prefix_removes_event_and_delivery(tmp_path: Path) -> None:
     s = Store(str(tmp_path / "s.db"))
     s.upsert_event("e1", "rss:A", "u1", "t", "", None)
     s.upsert_event("e2", "rss:B", "u2", "t", "", None)
@@ -21,7 +22,7 @@ def test_clear_seen_by_prefix_removes_event_and_delivery(tmp_path):
     assert s.delivered_ok("e2", "t1") is False   # e2 kept, just never delivered
 
 
-def test_briefing_outputs_history_order_and_filter(tmp_path):
+def test_briefing_outputs_history_order_and_filter(tmp_path: Path) -> None:
     s = Store(str(tmp_path / "s.db"))
     # Empty to start.
     assert s.recent_briefings() == []
@@ -42,14 +43,14 @@ def test_briefing_outputs_history_order_and_filter(tmp_path):
     assert len(s.recent_briefings(limit=1)) == 1
 
 
-def test_briefing_outputs_survive_reopen(tmp_path):
+def test_briefing_outputs_survive_reopen(tmp_path: Path) -> None:
     db = str(tmp_path / "s.db")
     Store(db).save_briefing_output("x", "T", "persisted", item_count=1, period_label="24h")
     # A fresh Store on the same file (the dashboard opens its own) sees it.
     assert Store(db).recent_briefings()[0]["body"] == "persisted"
 
 
-def test_cve_correlations_cross_source(tmp_path):
+def test_cve_correlations_cross_source(tmp_path: Path) -> None:
     s = Store(str(tmp_path / "c.db"))
     CVE = "CVE-2026-1234"
     # KEV: structured meta.cve (kind vuln).
@@ -78,7 +79,7 @@ def test_cve_correlations_cross_source(tmp_path):
     assert top["titles"]                       # a few sample titles kept
 
 
-def test_cve_correlations_sorted_by_breadth(tmp_path):
+def test_cve_correlations_sorted_by_breadth(tmp_path: Path) -> None:
     s = Store(str(tmp_path / "c.db"))
     # Wide: 3 kinds mention CVE-2026-1001.
     s.upsert_event("a1", "cisa.kev", "u1", "CVE-2026-1001: x", "", None, meta={"cve": "CVE-2026-1001"})
@@ -93,7 +94,7 @@ def test_cve_correlations_sorted_by_breadth(tmp_path):
     assert "CVE-2026-2002" in {c["cve"] for c in cors}   # multi-outlet still surfaced
 
 
-def test_rising_week_over_week(tmp_path):
+def test_rising_week_over_week(tmp_path: Path) -> None:
     from datetime import datetime, timezone, timedelta
     s = Store(str(tmp_path / "t.db"))
     now = datetime.now(timezone.utc)

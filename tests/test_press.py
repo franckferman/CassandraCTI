@@ -9,18 +9,18 @@ RESULTS = [
 ]
 
 
-def test_press_skips_gracefully_without_key():
+def test_press_skips_gracefully_without_key() -> None:
     # PRO-only feed with no fallback: must return [] (not raise) when unkeyed.
     assert asyncio.run(RansomwarePress(api_key="").fetch()) == []
 
 
-def test_press_placeholder_key_treated_as_missing():
+def test_press_placeholder_key_treated_as_missing() -> None:
     src = RansomwarePress(api_key="${RANSOMWARE_API_KEY}")
     assert src.api_key == ""
     assert asyncio.run(src.fetch()) == []
 
 
-def test_press_normalize_maps_verified_fields():
+def test_press_normalize_maps_verified_fields() -> None:
     evs = RansomwarePress(api_key="k")._normalize(RESULTS)
     assert len(evs) == 1
     ev = evs[0]

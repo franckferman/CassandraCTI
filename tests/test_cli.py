@@ -17,12 +17,13 @@ from typer.testing import CliRunner
 from cassandra_cti.cli import app
 from cassandra_cti.store import Store
 from cassandra_cti.util import make_event_id, resolve_db_path
+from pathlib import Path
 
 runner = CliRunner()
 
 
 @pytest.fixture(autouse=True)
-def _fake_default_dir(monkeypatch, tmp_path):
+def _fake_default_dir(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
     """Never let a command resolve paths inside the real default_dir()."""
     appdir = tmp_path / "appdir"
     monkeypatch.setattr("cassandra_cti.cli.default_dir", lambda: appdir)
@@ -34,7 +35,7 @@ def _read_yaml(path):
         return yaml.safe_load(f) or {}
 
 
-def _write_yaml(path, data):
+def _write_yaml(path, data) -> None:
     with open(path, "w", encoding="utf-8") as f:
         yaml.safe_dump(data, f)
 
@@ -42,7 +43,7 @@ def _write_yaml(path, data):
 # --------------------------------------------------------------------------- #
 # init
 # --------------------------------------------------------------------------- #
-def test_init_creates_then_reports_exists(tmp_path):
+def test_init_creates_then_reports_exists(tmp_path: Path) -> None:
     cfg = tmp_path / "config.yaml"
     cx = tmp_path / "connectors.yaml"
 
@@ -60,7 +61,7 @@ def test_init_creates_then_reports_exists(tmp_path):
 # --------------------------------------------------------------------------- #
 # quickstart
 # --------------------------------------------------------------------------- #
-def test_quickstart_no_web_scaffolds(tmp_path):
+def test_quickstart_no_web_scaffolds(tmp_path: Path) -> None:
     cfg = tmp_path / "config.yaml"
     cx = tmp_path / "connectors.yaml"
     r = runner.invoke(app, ["quickstart", "--no-web", "--config", str(cfg), "--connectors", str(cx)])
@@ -69,7 +70,7 @@ def test_quickstart_no_web_scaffolds(tmp_path):
     assert "Config ready" in r.output
 
 
-def test_config_roundtrip_stays_strict_parseable(tmp_path):
+def test_config_roundtrip_stays_strict_parseable(tmp_path: Path) -> None:
     """init copies the shipped example (flow-style feeds with '?' in URLs); a
     subsequent edit must not emit YAML that a strict parser (PyYAML) rejects."""
     cfg = tmp_path / "config.yaml"
@@ -85,7 +86,7 @@ def test_config_roundtrip_stays_strict_parseable(tmp_path):
 # --------------------------------------------------------------------------- #
 # add-source
 # --------------------------------------------------------------------------- #
-def test_add_source_rss_requires_name_and_url(tmp_path):
+def test_add_source_rss_requires_name_and_url(tmp_path: Path) -> None:
     cfg = tmp_path / "config.yaml"
 
     missing_name = runner.invoke(app, ["add-source", "rss", "--url", "https://x/f", "--config", str(cfg)])
@@ -97,7 +98,7 @@ def test_add_source_rss_requires_name_and_url(tmp_path):
     assert not cfg.exists()
 
 
-def test_add_source_rss_adds_and_dedupes(tmp_path):
+def test_add_source_rss_adds_and_dedupes(tmp_path: Path) -> None:
     cfg = tmp_path / "config.yaml"
     url = "https://feeds.example/rss"
 
@@ -114,35 +115,35 @@ def test_add_source_rss_adds_and_dedupes(tmp_path):
     assert len(_read_yaml(cfg)["sources"]["rss"]["feeds"]) == 1
 
 
-def test_add_source_ransomware_live_sets_enabled(tmp_path):
+def test_add_source_ransomware_live_sets_enabled(tmp_path: Path) -> None:
     cfg = tmp_path / "config.yaml"
     r = runner.invoke(app, ["add-source", "ransomware_live", "--config", str(cfg)])
     assert r.exit_code == 0, r.output
     assert _read_yaml(cfg)["sources"]["ransomware_live"]["enabled"] is True
 
 
-def test_add_source_redflag_sets_enabled(tmp_path):
+def test_add_source_redflag_sets_enabled(tmp_path: Path) -> None:
     cfg = tmp_path / "config.yaml"
     r = runner.invoke(app, ["add-source", "redflag", "--config", str(cfg)])
     assert r.exit_code == 0, r.output
     assert _read_yaml(cfg)["sources"]["red_flag_domains"]["enabled"] is True
 
 
-def test_add_source_unknown_kind_errors(tmp_path):
+def test_add_source_unknown_kind_errors(tmp_path: Path) -> None:
     cfg = tmp_path / "config.yaml"
     r = runner.invoke(app, ["add-source", "bogus", "--config", str(cfg)])
     assert r.exit_code != 0
     assert not cfg.exists()
 
 
-def test_add_source_kev_sets_enabled(tmp_path):
+def test_add_source_kev_sets_enabled(tmp_path: Path) -> None:
     cfg = tmp_path / "config.yaml"
     r = runner.invoke(app, ["add-source", "kev", "--config", str(cfg)])
     assert r.exit_code == 0, r.output
     assert _read_yaml(cfg)["sources"]["cisa_kev"]["enabled"] is True
 
 
-def test_add_source_abusech_feeds_and_key(tmp_path):
+def test_add_source_abusech_feeds_and_key(tmp_path: Path) -> None:
     cfg = tmp_path / "config.yaml"
     r = runner.invoke(app, ["add-source", "abusech", "--feeds", "feodo,threatfox",
                             "--api-key", "SECRET", "--config", str(cfg)])
@@ -156,7 +157,7 @@ def test_add_source_abusech_feeds_and_key(tmp_path):
 # --------------------------------------------------------------------------- #
 # list
 # --------------------------------------------------------------------------- #
-def test_list_surfaces_all_sources_without_leaking_keys(tmp_path):
+def test_list_surfaces_all_sources_without_leaking_keys(tmp_path: Path) -> None:
     cfg = tmp_path / "config.yaml"
     cx = tmp_path / "connectors.yaml"
     _write_yaml(cfg, {
@@ -186,7 +187,7 @@ def test_list_surfaces_all_sources_without_leaking_keys(tmp_path):
 # --------------------------------------------------------------------------- #
 # add-connector (all transport types)
 # --------------------------------------------------------------------------- #
-def test_add_connector_types_and_validation(tmp_path):
+def test_add_connector_types_and_validation(tmp_path: Path) -> None:
     cx = tmp_path / "connectors.yaml"
 
     runner.invoke(app, ["add-connector", "--id", "tm", "--type", "teams",
@@ -220,7 +221,7 @@ def test_add_connector_types_and_validation(tmp_path):
 # --------------------------------------------------------------------------- #
 # remove-source
 # --------------------------------------------------------------------------- #
-def test_remove_source_rss_by_name_then_url(tmp_path):
+def test_remove_source_rss_by_name_then_url(tmp_path: Path) -> None:
     cfg = tmp_path / "config.yaml"
     runner.invoke(app, ["add-source", "rss", "--name", "A", "--url", "https://a/f", "--config", str(cfg)])
     runner.invoke(app, ["add-source", "rss", "--name", "B", "--url", "https://b/f", "--config", str(cfg)])
@@ -234,14 +235,14 @@ def test_remove_source_rss_by_name_then_url(tmp_path):
     assert _read_yaml(cfg)["sources"]["rss"]["feeds"] == []
 
 
-def test_remove_source_rss_requires_selector(tmp_path):
+def test_remove_source_rss_requires_selector(tmp_path: Path) -> None:
     cfg = tmp_path / "config.yaml"
     _write_yaml(cfg, {"schema_version": 1, "sources": {"rss": {"enabled": True, "feeds": []}}})
     r = runner.invoke(app, ["remove-source", "rss", "--config", str(cfg)])
     assert r.exit_code != 0
 
 
-def test_remove_source_disables_other_source(tmp_path):
+def test_remove_source_disables_other_source(tmp_path: Path) -> None:
     cfg = tmp_path / "config.yaml"
     runner.invoke(app, ["add-source", "kev", "--config", str(cfg)])
     assert _read_yaml(cfg)["sources"]["cisa_kev"]["enabled"] is True
@@ -253,7 +254,7 @@ def test_remove_source_disables_other_source(tmp_path):
 # --------------------------------------------------------------------------- #
 # import-feeds
 # --------------------------------------------------------------------------- #
-def test_import_feeds(tmp_path):
+def test_import_feeds(tmp_path: Path) -> None:
     cfg = tmp_path / "config.yaml"
     seed = runner.invoke(app, ["add-source", "rss", "--name", "Existing", "--url", "https://exists.example/feed", "--config", str(cfg)])
     assert seed.exit_code == 0, seed.output
@@ -273,7 +274,7 @@ def test_import_feeds(tmp_path):
     assert by_url["https://new2.example/feed"]["tags"] == []
 
 
-def test_import_feeds_missing_file_errors(tmp_path):
+def test_import_feeds_missing_file_errors(tmp_path: Path) -> None:
     cfg = tmp_path / "config.yaml"
     r = runner.invoke(app, ["import-feeds", str(tmp_path / "nope.csv"), "--config", str(cfg)])
     assert r.exit_code != 0
@@ -282,7 +283,7 @@ def test_import_feeds_missing_file_errors(tmp_path):
 # --------------------------------------------------------------------------- #
 # routes-add
 # --------------------------------------------------------------------------- #
-def test_routes_add_populates_and_replaces(tmp_path):
+def test_routes_add_populates_and_replaces(tmp_path: Path) -> None:
     cfg = tmp_path / "config.yaml"
     tpl = tmp_path / "tpl.j2"
 
@@ -308,7 +309,7 @@ def test_routes_add_populates_and_replaces(tmp_path):
 # --------------------------------------------------------------------------- #
 # briefings
 # --------------------------------------------------------------------------- #
-def test_briefing_add(tmp_path):
+def test_briefing_add(tmp_path: Path) -> None:
     cfg = tmp_path / "config.yaml"
     r = runner.invoke(app, ["briefing-add", "--name", "vuln-daily", "--transports", "d1",
                             "--include", "cisa.kev", "--schedule", "12h", "--config", str(cfg)])
@@ -320,7 +321,7 @@ def test_briefing_add(tmp_path):
     assert b["schedule"] == "12h"
 
 
-def test_routes_add_include_terms(tmp_path):
+def test_routes_add_include_terms(tmp_path: Path) -> None:
     cfg = tmp_path / "config.yaml"
     r = runner.invoke(app, ["routes-add", "--name", "entity", "--transports", "signal-soc",
                             "--include-terms", "Credit Agricole, Gouvernement", "--config", str(cfg)])
@@ -329,7 +330,7 @@ def test_routes_add_include_terms(tmp_path):
     assert route["include_terms"] == ["Credit Agricole", "Gouvernement"]
 
 
-def test_briefing_add_include_terms(tmp_path):
+def test_briefing_add_include_terms(tmp_path: Path) -> None:
     cfg = tmp_path / "config.yaml"
     r = runner.invoke(app, ["briefing-add", "--name", "watch", "--transports", "d1",
                             "--include-terms", "BNP,Credit Agricole", "--config", str(cfg)])
@@ -337,7 +338,7 @@ def test_briefing_add_include_terms(tmp_path):
     assert _read_yaml(cfg)["briefings"][0]["include_terms"] == ["BNP", "Credit Agricole"]
 
 
-def test_briefing_add_top_n(tmp_path):
+def test_briefing_add_top_n(tmp_path: Path) -> None:
     cfg = tmp_path / "config.yaml"
     r = runner.invoke(app, ["briefing-add", "--name", "cve-daily", "--transports", "d1",
                             "--include", "cisa.kev", "--top-n", "10", "--config", str(cfg)])
@@ -345,7 +346,7 @@ def test_briefing_add_top_n(tmp_path):
     assert _read_yaml(cfg)["briefings"][0]["top_n"] == 10
 
 
-def test_list_shows_briefings(tmp_path):
+def test_list_shows_briefings(tmp_path: Path) -> None:
     cfg = tmp_path / "config.yaml"
     cx = tmp_path / "connectors.yaml"
     _write_yaml(cfg, {"schema_version": 1, "sources": {}, "routes": [],
@@ -357,7 +358,7 @@ def test_list_shows_briefings(tmp_path):
     assert "Briefings:" in r.output and "b1" in r.output
 
 
-def test_briefing_run_dry_run(tmp_path):
+def test_briefing_run_dry_run(tmp_path: Path) -> None:
     cfg = tmp_path / "config.yaml"
     cx = tmp_path / "connectors.yaml"
     _write_yaml(cfg, {"schema_version": 1, "store": {"sqlite_path": "b.db"},
@@ -379,7 +380,7 @@ def test_briefing_run_dry_run(tmp_path):
     assert "Briefings sent: 1" in r.output
 
 
-def test_briefing_run_unknown_name_errors(tmp_path):
+def test_briefing_run_unknown_name_errors(tmp_path: Path) -> None:
     cfg = tmp_path / "config.yaml"
     _write_yaml(cfg, {"schema_version": 1, "briefings": [{"name": "a", "transports": ["d1"]}]})
     r = runner.invoke(app, ["briefing-run", "--name", "nope", "--config", str(cfg)])
@@ -389,7 +390,7 @@ def test_briefing_run_unknown_name_errors(tmp_path):
 # --------------------------------------------------------------------------- #
 # CRUD: auto-activation + removes
 # --------------------------------------------------------------------------- #
-def test_routes_add_auto_activates_transports_use(tmp_path):
+def test_routes_add_auto_activates_transports_use(tmp_path: Path) -> None:
     cfg = tmp_path / "config.yaml"
     r = runner.invoke(app, ["routes-add", "--name", "r1", "--transports", "d1,d2",
                             "--include", "rss:", "--config", str(cfg)])
@@ -397,13 +398,13 @@ def test_routes_add_auto_activates_transports_use(tmp_path):
     assert _read_yaml(cfg)["transports"]["use"] == ["d1", "d2"]
 
 
-def test_briefing_add_auto_activates_transports_use(tmp_path):
+def test_briefing_add_auto_activates_transports_use(tmp_path: Path) -> None:
     cfg = tmp_path / "config.yaml"
     runner.invoke(app, ["briefing-add", "--name", "b1", "--transports", "d1", "--config", str(cfg)])
     assert "d1" in _read_yaml(cfg)["transports"]["use"]
 
 
-def test_routes_remove(tmp_path):
+def test_routes_remove(tmp_path: Path) -> None:
     cfg = tmp_path / "config.yaml"
     runner.invoke(app, ["routes-add", "--name", "r1", "--transports", "d1", "--include", "rss:", "--config", str(cfg)])
     r = runner.invoke(app, ["routes-remove", "--name", "r1", "--config", str(cfg)])
@@ -411,7 +412,7 @@ def test_routes_remove(tmp_path):
     assert _read_yaml(cfg)["routes"] == []
 
 
-def test_briefing_remove(tmp_path):
+def test_briefing_remove(tmp_path: Path) -> None:
     cfg = tmp_path / "config.yaml"
     runner.invoke(app, ["briefing-add", "--name", "b1", "--transports", "d1", "--config", str(cfg)])
     r = runner.invoke(app, ["briefing-remove", "--name", "b1", "--config", str(cfg)])
@@ -419,7 +420,7 @@ def test_briefing_remove(tmp_path):
     assert _read_yaml(cfg)["briefings"] == []
 
 
-def test_remove_connector_drops_and_deactivates(tmp_path):
+def test_remove_connector_drops_and_deactivates(tmp_path: Path) -> None:
     cfg = tmp_path / "config.yaml"
     cx = tmp_path / "connectors.yaml"
     runner.invoke(app, ["add-connector", "--id", "d1", "--type", "discord",
@@ -439,7 +440,7 @@ def test_remove_connector_drops_and_deactivates(tmp_path):
 # --------------------------------------------------------------------------- #
 # doctor config
 # --------------------------------------------------------------------------- #
-def test_doctor_config_ok(tmp_path):
+def test_doctor_config_ok(tmp_path: Path) -> None:
     cfg = tmp_path / "config.yaml"
     cx = tmp_path / "connectors.yaml"
     _write_yaml(cfg, {"schema_version": 1, "sources": {}, "routes": []})
@@ -452,7 +453,7 @@ def test_doctor_config_ok(tmp_path):
 
 
 @pytest.mark.parametrize("api_key", ["${CTI_TEST_MISSING}", ""])
-def test_doctor_config_warns_on_pro_feed(tmp_path, monkeypatch, api_key):
+def test_doctor_config_warns_on_pro_feed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, api_key) -> None:
     monkeypatch.delenv("CTI_TEST_MISSING", raising=False)
     cfg = tmp_path / "config.yaml"
     cx = tmp_path / "connectors.yaml"
@@ -469,7 +470,7 @@ def test_doctor_config_warns_on_pro_feed(tmp_path, monkeypatch, api_key):
 # --------------------------------------------------------------------------- #
 # db-reset
 # --------------------------------------------------------------------------- #
-def test_db_reset_force_deletes_db_and_wal_shm(tmp_path):
+def test_db_reset_force_deletes_db_and_wal_shm(tmp_path: Path) -> None:
     cfg = tmp_path / "config.yaml"
     _write_yaml(cfg, {"schema_version": 1, "store": {"sqlite_path": "test.db"}})
     db = tmp_path / "test.db"
@@ -486,7 +487,7 @@ def test_db_reset_force_deletes_db_and_wal_shm(tmp_path):
     assert not shm.exists()
 
 
-def test_db_reset_missing_file(tmp_path):
+def test_db_reset_missing_file(tmp_path: Path) -> None:
     cfg = tmp_path / "config.yaml"
     _write_yaml(cfg, {"schema_version": 1, "store": {"sqlite_path": "missing.db"}})
     r = runner.invoke(app, ["db-reset", "--force", "--config", str(cfg)])
@@ -497,7 +498,7 @@ def test_db_reset_missing_file(tmp_path):
 # --------------------------------------------------------------------------- #
 # seen-clear
 # --------------------------------------------------------------------------- #
-def test_seen_clear_delegates_to_store(tmp_path):
+def test_seen_clear_delegates_to_store(tmp_path: Path) -> None:
     cfg = tmp_path / "config.yaml"
     _write_yaml(cfg, {"schema_version": 1, "store": {"sqlite_path": "seen.db"}})
     db_path = resolve_db_path("seen.db", str(cfg))
@@ -520,7 +521,7 @@ def test_seen_clear_delegates_to_store(tmp_path):
 # --------------------------------------------------------------------------- #
 # backfill
 # --------------------------------------------------------------------------- #
-def test_backfill_nothing_when_empty(tmp_path):
+def test_backfill_nothing_when_empty(tmp_path: Path) -> None:
     cfg = tmp_path / "config.yaml"
     _write_yaml(cfg, {"schema_version": 1, "store": {"sqlite_path": "bf.db"}})
     r = runner.invoke(app, ["backfill", "--to", "anything", "--since", "2020-01-01", "--config", str(cfg)])
@@ -528,7 +529,7 @@ def test_backfill_nothing_when_empty(tmp_path):
     assert "Nothing to backfill" in r.output
 
 
-def test_backfill_unknown_transport_errors(tmp_path):
+def test_backfill_unknown_transport_errors(tmp_path: Path) -> None:
     cfg = tmp_path / "config.yaml"
     _write_yaml(cfg, {"schema_version": 1, "store": {"sqlite_path": "bf.db"}})
     db_path = resolve_db_path("bf.db", str(cfg))
@@ -539,7 +540,7 @@ def test_backfill_unknown_transport_errors(tmp_path):
     assert r.exit_code != 0
 
 
-def test_backfill_sends_in_chunks_and_marks_delivery(tmp_path, monkeypatch):
+def test_backfill_sends_in_chunks_and_marks_delivery(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     cfg = tmp_path / "config.yaml"
     cx = tmp_path / "connectors.yaml"
     _write_yaml(cfg, {"schema_version": 1, "store": {"sqlite_path": "bf.db"}, "transports": {"discord": [{"id": "d1", "webhook_url": "http://example/hook"}]}})
@@ -553,14 +554,14 @@ def test_backfill_sends_in_chunks_and_marks_delivery(tmp_path, monkeypatch):
         store.upsert_event(make_event_id(src, url, title), src, url, title, "s", "2021-01-01T00:00:00Z")
 
     class Recorder:
-        def __init__(self):
+        def __init__(self) -> None:
             self.chunks = []
             self.closed = False
 
-        async def send(self, chunk, title=None, template_text=None):
+        async def send(self, chunk, title=None, template_text=None) -> None:
             self.chunks.append(list(chunk))
 
-        async def aclose(self):
+        async def aclose(self) -> None:
             self.closed = True
 
     rec = Recorder()
@@ -585,7 +586,7 @@ def _yaml(p):
         return yaml.safe_load(f)
 
 
-def _blank(tmp_path):
+def _blank(tmp_path: Path):
     cfg = tmp_path / "config.yaml"
     cx = tmp_path / "connectors.yaml"
     cfg.write_text("schema_version: 1\nsources: {}\nroutes: []\nstore:\n  sqlite_path: \"t.db\"\n")
@@ -593,7 +594,7 @@ def _blank(tmp_path):
     return cfg, cx
 
 
-def test_channel_add_wires_connector_route_and_briefing(tmp_path):
+def test_channel_add_wires_connector_route_and_briefing(tmp_path: Path) -> None:
     cfg, cx = _blank(tmp_path)
     r = runner.invoke(app, ["channel-add", "--name", "news", "--webhook-url", "https://e/wh",
                             "--batch", "5", "--brief-at", "08:00", "--brief-to", "teams-synthese",
@@ -618,7 +619,7 @@ def test_channel_add_wires_connector_route_and_briefing(tmp_path):
     assert b["at"] == "08:00" and b["include_tags"] == ["news"]
 
 
-def test_channel_add_can_route_a_source_instead_of_a_tag(tmp_path):
+def test_channel_add_can_route_a_source_instead_of_a_tag(tmp_path: Path) -> None:
     cfg, cx = _blank(tmp_path)
     r = runner.invoke(app, ["channel-add", "--name", "ransomware", "--webhook-url", "https://e/r",
                             "--source", "ransomware.live", "--template", "templates/ransomware_card.j2",
@@ -630,7 +631,7 @@ def test_channel_add_can_route_a_source_instead_of_a_tag(tmp_path):
     assert "briefings" not in _yaml(cfg)        # no --brief-at, no briefing
 
 
-def test_channel_add_replaces_a_channel_instead_of_duplicating_it(tmp_path):
+def test_channel_add_replaces_a_channel_instead_of_duplicating_it(tmp_path: Path) -> None:
     cfg, cx = _blank(tmp_path)
     for couleur in ("D83B01", "107C10"):
         r = runner.invoke(app, ["channel-add", "--name", "news", "--webhook-url", "https://e/wh",
@@ -642,7 +643,7 @@ def test_channel_add_replaces_a_channel_instead_of_duplicating_it(tmp_path):
     assert len(_yaml(cfg)["routes"]) == 1
 
 
-def test_briefing_add_accepts_a_wall_clock_time(tmp_path):
+def test_briefing_add_accepts_a_wall_clock_time(tmp_path: Path) -> None:
     cfg, _ = _blank(tmp_path)
     r = runner.invoke(app, ["briefing-add", "--name", "matin", "--transports", "teams-x",
                             "--schedule", "24h", "--at", "08:00", "--config", str(cfg)])
@@ -650,7 +651,7 @@ def test_briefing_add_accepts_a_wall_clock_time(tmp_path):
     assert _yaml(cfg)["briefings"][0]["at"] == "08:00"
 
 
-def test_channel_add_no_route_builds_a_briefing_only_channel(tmp_path):
+def test_channel_add_no_route_builds_a_briefing_only_channel(tmp_path: Path) -> None:
     """A briefing channel has no route: routing a tag no feed carries would
     leave a route that can never match."""
     cfg, cx = _blank(tmp_path)
@@ -668,7 +669,7 @@ def test_channel_add_no_route_builds_a_briefing_only_channel(tmp_path):
 # doctor feeds: broken and quiet are not the same verdict
 # --------------------------------------------------------------------------
 
-def _cfg_feeds(tmp_path, feeds):
+def _cfg_feeds(tmp_path: Path, feeds):
     cfg = tmp_path / "config.yaml"
     cx = tmp_path / "connectors.yaml"
     rows = "\n".join(f'      - {{ name: "{n}", url: "https://e/{n}", tags: ["{t}"] }}' for n, t in feeds)
@@ -677,7 +678,7 @@ def _cfg_feeds(tmp_path, feeds):
     return cfg, cx
 
 
-def test_doctor_feeds_separates_broken_from_quiet(tmp_path, monkeypatch):
+def test_doctor_feeds_separates_broken_from_quiet(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """A feed that will not fetch fails the command. A research blog that last
     posted five weeks ago is a note: failing on it would make this useless in CI."""
     from datetime import datetime, timedelta, timezone
@@ -714,7 +715,7 @@ def test_doctor_feeds_separates_broken_from_quiet(tmp_path, monkeypatch):
     assert "news" in r.output and "research" in r.output   # tags, i.e. which channel
 
 
-def test_doctor_feeds_passes_when_only_quiet(tmp_path, monkeypatch):
+def test_doctor_feeds_passes_when_only_quiet(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     from datetime import datetime, timedelta, timezone
     from cassandra_cti.models import Event
     from cassandra_cti.sources.rss import RSS
@@ -734,7 +735,7 @@ def test_doctor_feeds_passes_when_only_quiet(tmp_path, monkeypatch):
     assert "STALE" not in r2.output               # --stale-days raises the bar
 
 
-def test_gui_launches_gui_module_in_subprocess(monkeypatch):
+def test_gui_launches_gui_module_in_subprocess(monkeypatch: pytest.MonkeyPatch) -> None:
     # `cassandra gui` must spawn the GUI package in a separate interpreter and
     # never import Qt into the CLI process; capture the argv it would run.
     seen = {}
@@ -749,14 +750,14 @@ def test_gui_launches_gui_module_in_subprocess(monkeypatch):
     assert seen["argv"] == [sys.executable, "-m", "cassandra_cti.gui"]
 
 
-def test_gui_propagates_child_exit_code(monkeypatch):
+def test_gui_propagates_child_exit_code(monkeypatch: pytest.MonkeyPatch) -> None:
     # A missing [gui] extra makes the child exit 1; the CLI must surface that.
     monkeypatch.setattr("subprocess.call", lambda argv: 1)
     r = runner.invoke(app, ["gui"])
     assert r.exit_code == 1
 
 
-def test_is_loopback_host():
+def test_is_loopback_host() -> None:
     # The dashboard warns before serving without auth on a non-loopback host,
     # so this classification must be right.
     from cassandra_cti.cli import _is_loopback_host
@@ -767,7 +768,7 @@ def test_is_loopback_host():
         assert _is_loopback_host(host) is False, host
 
 
-def test_run_token_flags(monkeypatch):
+def test_run_token_flags(monkeypatch: pytest.MonkeyPatch) -> None:
     # `run` sets the dashboard token: --token passes a literal, --token-random
     # generates and prints one, and the two are mutually exclusive. The autouse
     # _fake_default_dir fixture already redirects default_dir() off the real one.

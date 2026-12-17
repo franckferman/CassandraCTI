@@ -31,6 +31,7 @@ from cassandra_cti.store import Store, _kind
 from cassandra_cti.transports.web import WebTransport, serialize_event
 from cassandra_cti.web.app import get_server
 from cassandra_cti.web.page import DASHBOARD_PAGE
+from pathlib import Path
 
 NOW = datetime(2025, 6, 1, tzinfo=timezone.utc)
 ISO = NOW.isoformat()
@@ -81,7 +82,7 @@ def ev(kind):
 KINDS = ["ransomware", "vuln", "ioc", "redflag", "rss", "stats"]
 
 
-def _seed(store):
+def _seed(store) -> None:
     for k in KINDS:
         e = ev(k)
         store.upsert_event(f"seed-{k}", e.source, e.url, e.title, e.summary, ISO,
@@ -162,7 +163,7 @@ def _sse(port, pusher, want=1, token=None, timeout=6):
     data payloads. The read runs in a thread so the push can interleave."""
     got = []
 
-    def reader():
+    def reader() -> None:
         url = f"http://127.0.0.1:{port}/api/stream" + (f"?token={token}" if token else "")
         try:
             with urllib.request.urlopen(url, timeout=timeout) as r:
@@ -184,7 +185,7 @@ def _sse(port, pusher, want=1, token=None, timeout=6):
 
 
 # -- Serialization matrix: every kind keeps the meta the UI renders -----------
-def test_serialize_matrix_ransomware():
+def test_serialize_matrix_ransomware() -> None:
     m = serialize_event(ev("ransomware"))["meta"]
     assert m["group_name"] == "qilin"
     assert m["victim"] == "ACME Corp"
@@ -194,7 +195,7 @@ def test_serialize_matrix_ransomware():
     assert "backend" not in m  # non-whitelisted internals never reach the browser
 
 
-def test_serialize_matrix_vuln():
+def test_serialize_matrix_vuln() -> None:
     m = serialize_event(ev("vuln"))["meta"]
     assert m["cve"] == "CVE-2025-1234"
     assert m["vendor"] == "Acme" and m["product"] == "Gateway"
@@ -203,14 +204,14 @@ def test_serialize_matrix_vuln():
     assert "required_action" not in m and "date_added" not in m
 
 
-def test_serialize_matrix_ioc():
+def test_serialize_matrix_ioc() -> None:
     m = serialize_event(ev("ioc"))["meta"]
     assert m["ioc"] == "1.2.3.4:443" and m["ioc_type"] == "ip:port"
     assert m["malware"] == "Emotet" and m["status"] == "online"
     assert m["feed"] == "feodo" and m["confidence"] == 90
 
 
-def test_serialize_matrix_sparse_kinds():
+def test_serialize_matrix_sparse_kinds() -> None:
     # Red flags, RSS and the stats digest carry no whitelisted meta: the UI
     # renders them from title/summary/tags. Pin that intentional contract.
     assert serialize_event(ev("redflag"))["meta"] == {}
@@ -220,7 +221,7 @@ def test_serialize_matrix_sparse_kinds():
 
 
 # -- Category parity: server _kind() and the page's client kind() agree -------
-def test_source_kind_table():
+def test_source_kind_table() -> None:
     table = {
         "ransomware.live": "ransomware",
         "ransomware.press": "ransomware",
@@ -238,7 +239,7 @@ def test_source_kind_table():
         assert _kind(src) == cat, f"{src} -> {_kind(src)}, expected {cat}"
 
 
-def test_client_kind_discriminators_match_server():
+def test_client_kind_discriminators_match_server() -> None:
     # The page classifies on the client with the same discriminators the store
     # uses on the server. If one side drifts, badges and counters disagree.
     for token in ('indexOf("ransomware")', 'indexOf("red.flag")', 'indexOf("redflag")',
@@ -248,14 +249,14 @@ def test_client_kind_discriminators_match_server():
 
 
 # -- HTTP endpoints over the real server --------------------------------------
-def test_index_served():
+def test_index_served() -> None:
     _, port = _serve()
     st, body = _get(port, "/")
     assert st == 200
     assert "CassandraCTI" in body and "EventSource" in body
 
 
-def test_api_events_history_and_filters(tmp_path):
+def test_api_events_history_and_filters(tmp_path: Path) -> None:
     db = str(tmp_path / "h.db")
     _seed(Store(db))
     _, port = _serve(db_path=db)
@@ -279,13 +280,13 @@ def test_api_events_history_and_filters(tmp_path):
     assert rw["meta"]["country_flag"] == FLAG
 
 
-def test_api_events_without_store_is_graceful():
+def test_api_events_without_store_is_graceful() -> None:
     _, port = _serve(db_path=None)
     st, j = _jget(port, "/api/events")
     assert st == 200 and j["events"] == [] and "note" in j
 
 
-def test_api_briefings_history_and_filters(tmp_path):
+def test_api_briefings_history_and_filters(tmp_path: Path) -> None:
     db = str(tmp_path / "b.db")
     store = Store(db)
     store.save_briefing_output("cve-weekly", "CVE Top 10", "1. CVE-2025-1 ...",
@@ -309,13 +310,13 @@ def test_api_briefings_history_and_filters(tmp_path):
     assert len(lim["briefings"]) == 1
 
 
-def test_api_briefings_without_store_is_graceful():
+def test_api_briefings_without_store_is_graceful() -> None:
     _, port = _serve(db_path=None)
     st, j = _jget(port, "/api/briefings")
     assert st == 200 and j["briefings"] == [] and "note" in j
 
 
-def test_api_correlations_cross_source(tmp_path):
+def test_api_correlations_cross_source(tmp_path: Path) -> None:
     db = str(tmp_path / "c.db")
     store = Store(db)
     cve = "CVE-2026-7777"
@@ -331,13 +332,13 @@ def test_api_correlations_cross_source(tmp_path):
     assert set(hit["kinds"]) == {"vuln", "rss"} and len(hit["sources"]) == 2
 
 
-def test_api_correlations_without_store_is_graceful():
+def test_api_correlations_without_store_is_graceful() -> None:
     _, port = _serve(db_path=None)
     st, j = _jget(port, "/api/correlations")
     assert st == 200 and j["correlations"] == [] and "note" in j
 
 
-def test_api_trends_week_over_week(tmp_path):
+def test_api_trends_week_over_week(tmp_path: Path) -> None:
     from datetime import datetime, timezone, timedelta
     db = str(tmp_path / "tr.db")
     store = Store(db)
@@ -355,13 +356,13 @@ def test_api_trends_week_over_week(tmp_path):
     assert any(s["value"] == "Energy" for s in j["trends"]["sectors"])
 
 
-def test_api_trends_without_store_is_graceful():
+def test_api_trends_without_store_is_graceful() -> None:
     _, port = _serve(db_path=None)
     st, j = _jget(port, "/api/trends")
     assert st == 200 and j["trends"] == {} and "note" in j
 
 
-def test_dashboard_page_has_analyses_tab_wired():
+def test_dashboard_page_has_analyses_tab_wired() -> None:
     # The Analyses tab exists and is wired to the /api/briefings data path
     # through renderAnalyses, rendering each brief with the escaping renderer.
     assert 'id: "analyses"' in DASHBOARD_PAGE
@@ -375,7 +376,7 @@ def test_dashboard_page_has_analyses_tab_wired():
     assert "trendsPanel" in DASHBOARD_PAGE
 
 
-def test_dashboard_page_has_inventory_management_wired():
+def test_dashboard_page_has_inventory_management_wired() -> None:
     # The Inventory tab is edit-only (shown when inventory.editable), and is
     # wired to the GET/PUT /api/inventory data path through renderInventory and
     # saveInventory. A broken wire here would leave the management UI dead.
@@ -389,7 +390,7 @@ def test_dashboard_page_has_inventory_management_wired():
     assert "t.edit && !invEditable" in DASHBOARD_PAGE
 
 
-def test_api_stats_categories_and_deliveries(tmp_path):
+def test_api_stats_categories_and_deliveries(tmp_path: Path) -> None:
     db = str(tmp_path / "s.db")
     _seed(Store(db))
     _, port = _serve(db_path=db)
@@ -406,7 +407,7 @@ def test_api_stats_categories_and_deliveries(tmp_path):
     assert s["live_clients"] == 0
 
 
-def test_api_meta_inventory_and_llm():
+def test_api_meta_inventory_and_llm() -> None:
     _, port = _serve(inventory={"enabled": True, "match_mode": "filter", "terms": ["ACME", "Gov"]},
                      llm={"enabled": False})
     st, m = _jget(port, "/api/meta")
@@ -417,13 +418,13 @@ def test_api_meta_inventory_and_llm():
     assert m["llm"]["enabled"] is False
 
 
-def test_api_ai_summarize_disabled_is_503():
+def test_api_ai_summarize_disabled_is_503() -> None:
     _, port = _serve(llm={"enabled": False})
     st, _body = _post(port, "/api/ai/summarize", {"event": {"title": "x"}})
     assert st == 503
 
 
-def test_api_ai_summarize_enabled_empty_event_is_400():
+def test_api_ai_summarize_enabled_empty_event_is_400() -> None:
     # LLM on, but an empty event is rejected before any provider is contacted.
     _, port = _serve(llm={"enabled": True, "provider": "ollama"})
     st, _body = _post(port, "/api/ai/summarize", {"event": {}})
@@ -431,7 +432,7 @@ def test_api_ai_summarize_enabled_empty_event_is_400():
 
 
 # -- Auth matrix: a token shuts every door ------------------------------------
-def test_auth_required_on_every_endpoint(tmp_path):
+def test_auth_required_on_every_endpoint(tmp_path: Path) -> None:
     db = str(tmp_path / "a.db")
     _seed(Store(db))
     tok = "s3cret"
@@ -455,13 +456,13 @@ def test_auth_required_on_every_endpoint(tmp_path):
     assert _get(port, "/api/stats?token=wrong")[0] == 401
 
 
-def test_check_auth_token_edges():
+def test_check_auth_token_edges() -> None:
     # Unit-level edges for the constant-time token check: no crash on a
     # non-ASCII token, and malformed/empty Authorization headers are refused.
     from cassandra_cti.web.app import _check_auth
 
     class _Req:
-        def __init__(self, auth=None, qtoken=None):
+        def __init__(self, auth=None, qtoken=None) -> None:
             self.headers = {} if auth is None else {"Authorization": auth}
             self.query = {} if qtoken is None else {"token": qtoken}
 
@@ -477,7 +478,7 @@ def test_check_auth_token_edges():
 
 
 # -- SSE: a published event reaches a connected client ------------------------
-def test_sse_delivers_published_event():
+def test_sse_delivers_published_event() -> None:
     srv, port = _serve(db_path=None)
     got = _sse(port, lambda: srv.incoming.put(serialize_event(ev("ioc"))), want=1)
     assert got, "no event arrived over SSE"
@@ -485,10 +486,10 @@ def test_sse_delivers_published_event():
     assert got[0]["meta"]["ioc"] == "1.2.3.4:443"
 
 
-def test_live_send_round_trips_through_web_transport(tmp_path):
+def test_live_send_round_trips_through_web_transport(tmp_path: Path) -> None:
     srv, port = _serve(db_path=str(tmp_path / "live.db"))
 
-    def push():
+    def push() -> None:
         tr = WebTransport(host="127.0.0.1", port=port)
         tr._server = srv  # reuse the already-started server
         asyncio.run(tr.send([ev("ransomware")]))
@@ -501,7 +502,7 @@ def test_live_send_round_trips_through_web_transport(tmp_path):
 
 
 # -- The page only linkifies http(s): no click-to-run javascript: URLs --------
-def test_page_guards_unsafe_link_schemes():
+def test_page_guards_unsafe_link_schemes() -> None:
     assert "function safeUrl(u)" in DASHBOARD_PAGE
     assert "safeUrl(e.url)" in DASHBOARD_PAGE
     assert "safeUrl(m.leak_url)" in DASHBOARD_PAGE
@@ -512,7 +513,7 @@ def test_page_guards_unsafe_link_schemes():
 
 # -- Full pipeline: run_once routes every event to the dashboard --------------
 class _FakePipelineSource:
-    def __init__(self, source, events):
+    def __init__(self, source, events) -> None:
         self.source = source
         self._events = events
 
@@ -520,7 +521,7 @@ class _FakePipelineSource:
         return list(self._events)
 
 
-def test_run_once_routes_all_events_to_dashboard(tmp_path, monkeypatch):
+def test_run_once_routes_all_events_to_dashboard(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """`cassandra run --web` builds a web transport and a catch-all route. Drive
     run_once the same way, with the real WebTransport, and assert every source's
     event reaches the live dashboard and that db/inventory/llm are late-bound."""
@@ -543,13 +544,13 @@ def test_run_once_routes_all_events_to_dashboard(tmp_path, monkeypatch):
     built = {}
 
     class _OtherTransport:
-        def __init__(self):
+        def __init__(self) -> None:
             self.batch_cfg = {}
 
-        async def send(self, *a, **k):
+        async def send(self, *a, **k) -> None:
             pass
 
-        async def aclose(self):
+        async def aclose(self) -> None:
             pass
 
     def fake_build_transport(ttype, params):
@@ -588,7 +589,7 @@ def test_run_once_routes_all_events_to_dashboard(tmp_path, monkeypatch):
 # --------------------------------------------------------------------------- #
 # inventory management endpoints (GET/PUT /api/inventory)
 # --------------------------------------------------------------------------- #
-def _inv_cfg(tmp_path, editable=True):
+def _inv_cfg(tmp_path: Path, editable=True):
     """Write a config with an inventory block and return its path. Pass
     editable=None to omit the key entirely (exercises the default)."""
     cfg = tmp_path / "config.yaml"
@@ -616,7 +617,7 @@ def _put_with_host(port, path, payload, host_header, token=None, timeout=5):
         conn.close()
 
 
-def test_api_inventory_get_returns_structured_view(tmp_path):
+def test_api_inventory_get_returns_structured_view(tmp_path: Path) -> None:
     inv = {"enabled": True, "match_mode": "highlight", "editable": True,
            "terms": ["Fortinet", {"name": "VMware", "aliases": ["ESXi"], "enabled": False}]}
     srv, port = _serve(token="tok", inventory=inv, config_path=str(_inv_cfg(tmp_path)))
@@ -629,7 +630,7 @@ def test_api_inventory_get_returns_structured_view(tmp_path):
     assert vmware["enabled"] is False and vmware["aliases"] == ["ESXi"]
 
 
-def test_api_meta_flattens_active_terms_and_aliases(tmp_path):
+def test_api_meta_flattens_active_terms_and_aliases(tmp_path: Path) -> None:
     inv = {"enabled": True, "match_mode": "filter", "editable": True,
            "terms": [{"name": "VMware", "aliases": ["ESXi", "vCenter"]},
                      {"name": "Citrix", "enabled": False}]}
@@ -642,7 +643,7 @@ def test_api_meta_flattens_active_terms_and_aliases(tmp_path):
     assert meta["inventory"]["mode"] == "filter"
 
 
-def test_api_inventory_put_persists_and_updates_live(tmp_path):
+def test_api_inventory_put_persists_and_updates_live(tmp_path: Path) -> None:
     cfg = _inv_cfg(tmp_path)
     inv = {"enabled": True, "match_mode": "highlight", "editable": True, "terms": ["Fortinet"]}
     srv, port = _serve(token="tok", inventory=inv, config_path=str(cfg))
@@ -662,14 +663,14 @@ def test_api_inventory_put_persists_and_updates_live(tmp_path):
     assert meta["inventory"]["terms"] == ["Cisco", "IOS XE"]  # Ivanti disabled
 
 
-def test_api_inventory_put_refused_without_editable(tmp_path):
+def test_api_inventory_put_refused_without_editable(tmp_path: Path) -> None:
     inv = {"enabled": True, "editable": False, "terms": ["Fortinet"]}
     srv, port = _serve(token="tok", inventory=inv, config_path=str(_inv_cfg(tmp_path, editable=False)))
     st, data = _put(port, "/api/inventory", {"items": [{"name": "X"}]}, token="tok")
     assert st == 403 and "editing is disabled" in data["error"]
 
 
-def test_api_inventory_put_open_when_no_token_configured(tmp_path):
+def test_api_inventory_put_open_when_no_token_configured(tmp_path: Path) -> None:
     # Uniform with the rest of the dashboard: no token set means the operator
     # left it open, so an editable inventory can be written without a token.
     cfg = _inv_cfg(tmp_path)
@@ -680,7 +681,7 @@ def test_api_inventory_put_open_when_no_token_configured(tmp_path):
     assert [it["name"] for it in data["items"]] == ["Cisco"]
 
 
-def test_api_inventory_put_requires_token_when_one_is_set(tmp_path):
+def test_api_inventory_put_requires_token_when_one_is_set(tmp_path: Path) -> None:
     # When a token IS configured it is enforced on writes, like every endpoint.
     inv = {"enabled": True, "editable": True, "terms": ["Fortinet"]}
     srv, port = _serve(token="tok", inventory=inv, config_path=str(_inv_cfg(tmp_path)))
@@ -690,7 +691,7 @@ def test_api_inventory_put_requires_token_when_one_is_set(tmp_path):
     assert st2 == 200, data
 
 
-def test_api_inventory_put_rejects_duplicate_names(tmp_path):
+def test_api_inventory_put_rejects_duplicate_names(tmp_path: Path) -> None:
     inv = {"enabled": True, "editable": True, "terms": ["Fortinet"]}
     srv, port = _serve(token="tok", inventory=inv, config_path=str(_inv_cfg(tmp_path)))
     st, data = _put(port, "/api/inventory",
@@ -698,14 +699,14 @@ def test_api_inventory_put_rejects_duplicate_names(tmp_path):
     assert st == 400 and "duplicate" in data["error"]
 
 
-def test_api_inventory_requires_auth(tmp_path):
+def test_api_inventory_requires_auth(tmp_path: Path) -> None:
     inv = {"enabled": True, "editable": True, "terms": ["Fortinet"]}
     srv, port = _serve(token="tok", inventory=inv, config_path=str(_inv_cfg(tmp_path)))
     st, _ = _get(port, "/api/inventory")  # no token
     assert st == 401
 
 
-def test_api_inventory_editable_by_default(tmp_path):
+def test_api_inventory_editable_by_default(tmp_path: Path) -> None:
     # No `editable` key anywhere: editing is on by default, and with no token the
     # dashboard is open, so a write succeeds with no opt-in at all.
     cfg = _inv_cfg(tmp_path, editable=None)
@@ -718,7 +719,7 @@ def test_api_inventory_editable_by_default(tmp_path):
     assert [it["name"] for it in data2["items"]] == ["Cisco"]
 
 
-def test_api_inventory_put_blocks_cross_host_write(tmp_path):
+def test_api_inventory_put_blocks_cross_host_write(tmp_path: Path) -> None:
     # DNS-rebinding guard: on a loopback bind a write whose Host header is not a
     # loopback name is refused, even with editing enabled and open (no token).
     cfg = _inv_cfg(tmp_path, editable=None)
@@ -736,7 +737,7 @@ def test_api_inventory_put_blocks_cross_host_write(tmp_path):
     assert [it["name"] for it in data["items"]] == ["Cisco"]
 
 
-def test_rebind_guard_helpers():
+def test_rebind_guard_helpers() -> None:
     from cassandra_cti.web.app import _is_loopback_bind, _host_only
     assert _is_loopback_bind("127.0.0.1") and _is_loopback_bind("localhost")
     assert _is_loopback_bind("::1") and not _is_loopback_bind("0.0.0.0")
@@ -747,7 +748,7 @@ def test_rebind_guard_helpers():
     assert _host_only("attacker.example:80") == "attacker.example"
 
 
-def test_run_inventory_edit_flag_overrides_editable(tmp_path, monkeypatch):
+def test_run_inventory_edit_flag_overrides_editable(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """`cassandra run --inventory-edit` sets CTI_INVENTORY_EDIT; run_once must
     apply it over inventory.editable from config, without persisting it."""
     import cassandra_cti.main as main

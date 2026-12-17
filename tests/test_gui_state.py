@@ -58,7 +58,7 @@ connectors:
 """
 
 
-def _write(tmp_path):
+def _write(tmp_path: Path):
     cfg = tmp_path / "config.yaml"
     cx = tmp_path / "connectors.yaml"
     cfg.write_text(CONFIG, encoding="utf-8")
@@ -66,7 +66,7 @@ def _write(tmp_path):
     return cfg, cx
 
 
-def test_load_workspace_counts(tmp_path):
+def test_load_workspace_counts(tmp_path: Path) -> None:
     cfg, cx = _write(tmp_path)
     ws = state.load_workspace(cfg, cx)
     assert ws.config_exists and ws.connectors_exists
@@ -79,7 +79,7 @@ def test_load_workspace_counts(tmp_path):
     assert ws.store_db == ".cassandra_cti.db"
 
 
-def test_load_workspace_inventory(tmp_path):
+def test_load_workspace_inventory(tmp_path: Path) -> None:
     # Parsed through the shared core: structured terms, disabled items and
     # case-insensitive dedup are interpreted exactly as the CLI and the web
     # dashboard interpret them (no second parser in the GUI).
@@ -103,7 +103,7 @@ def test_load_workspace_inventory(tmp_path):
     assert ws.inventory[2].enabled is False
 
 
-def test_load_workspace_inventory_absent_defaults(tmp_path):
+def test_load_workspace_inventory_absent_defaults(tmp_path: Path) -> None:
     # No inventory block: empty list, and editing on by default (matches core).
     cfg, cx = _write(tmp_path)
     ws = state.load_workspace(cfg, cx)
@@ -111,7 +111,7 @@ def test_load_workspace_inventory_absent_defaults(tmp_path):
     assert ws.inventory_editable is True
 
 
-def test_load_workspace_source_detail(tmp_path):
+def test_load_workspace_source_detail(tmp_path: Path) -> None:
     cfg, cx = _write(tmp_path)
     ws = state.load_workspace(cfg, cx)
     rss = next(s for s in ws.sources if s.key == "rss")
@@ -124,7 +124,7 @@ def test_load_workspace_source_detail(tmp_path):
     assert kev.label == "CISA KEV"
 
 
-def test_load_workspace_llm(tmp_path):
+def test_load_workspace_llm(tmp_path: Path) -> None:
     cfg, cx = _write(tmp_path)
     ws = state.load_workspace(cfg, cx)
     assert ws.llm.enabled is True
@@ -133,7 +133,7 @@ def test_load_workspace_llm(tmp_path):
     assert ws.llm.max_tokens == 500
 
 
-def test_load_workspace_selectors(tmp_path):
+def test_load_workspace_selectors(tmp_path: Path) -> None:
     cfg, cx = _write(tmp_path)
     ws = state.load_workspace(cfg, cx)
     rw = next(r for r in ws.routes if r.name == "ransomware")
@@ -142,7 +142,7 @@ def test_load_workspace_selectors(tmp_path):
     assert "tags=cert" in certs.selector
 
 
-def test_load_workspace_missing_files(tmp_path):
+def test_load_workspace_missing_files(tmp_path: Path) -> None:
     ws = state.load_workspace(tmp_path / "nope.yaml", tmp_path / "none.yaml")
     assert ws.config_exists is False
     assert ws.connectors_exists is False
@@ -152,7 +152,7 @@ def test_load_workspace_missing_files(tmp_path):
     assert ws.llm.provider == "auto"
 
 
-def test_load_workspace_malformed_is_not_fatal(tmp_path):
+def test_load_workspace_malformed_is_not_fatal(tmp_path: Path) -> None:
     bad = tmp_path / "config.yaml"
     bad.write_text("this: : : not valid yaml\n  - broken", encoding="utf-8")
     ws = state.load_workspace(bad, tmp_path / "cx.yaml")
@@ -160,11 +160,11 @@ def test_load_workspace_malformed_is_not_fatal(tmp_path):
     assert ws.sources == []
 
 
-def test_default_config_dir_is_path():
+def test_default_config_dir_is_path() -> None:
     assert isinstance(state.default_config_dir(), Path)
 
 
-def test_theme_stylesheet_has_palette():
+def test_theme_stylesheet_has_palette() -> None:
     css = theme.stylesheet()
     assert isinstance(css, str) and len(css) > 500
     assert theme.AMBER in css
@@ -172,7 +172,7 @@ def test_theme_stylesheet_has_palette():
     assert "QListWidget#nav" in css
 
 
-def test_theme_dark_and_light_differ():
+def test_theme_dark_and_light_differ() -> None:
     dark = theme.stylesheet("dark")
     light = theme.stylesheet("light")
     assert dark != light
@@ -183,20 +183,20 @@ def test_theme_dark_and_light_differ():
     assert theme.stylesheet("nonsense") == dark
 
 
-def test_theme_palette_is_a_copy():
+def test_theme_palette_is_a_copy() -> None:
     p = theme.palette("dark")
     p["bg"] = "#000000"
     assert theme.palette("dark")["bg"] != "#000000"
 
 
-def test_confio_text_roundtrip(tmp_path):
+def test_confio_text_roundtrip(tmp_path: Path) -> None:
     path = tmp_path / "sub" / "config.yaml"
     confio.write_text(path, "hello: world\n")
     assert confio.read_text(path) == "hello: world\n"
     assert confio.read_text(tmp_path / "absent.yaml") == ""
 
 
-def test_confio_save_llm_preserves_other_keys(tmp_path):
+def test_confio_save_llm_preserves_other_keys(tmp_path: Path) -> None:
     cfg = tmp_path / "config.yaml"
     cfg.write_text(CONFIG, encoding="utf-8")
     new = state.LLMSettings(enabled=False, provider="anthropic", model="claude",
@@ -212,7 +212,7 @@ def test_confio_save_llm_preserves_other_keys(tmp_path):
     assert len(ws.routes) == 2
 
 
-def test_confio_save_llm_creates_block_when_absent(tmp_path):
+def test_confio_save_llm_creates_block_when_absent(tmp_path: Path) -> None:
     cfg = tmp_path / "config.yaml"
     cfg.write_text("sources:\n  rss:\n    enabled: true\n", encoding="utf-8")
     new = state.LLMSettings(enabled=True, provider="openai")

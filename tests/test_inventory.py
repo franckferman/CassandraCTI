@@ -12,6 +12,7 @@ from typer.testing import CliRunner
 
 from cassandra_cti import inventory as inv
 from cassandra_cti.cli import app
+from pathlib import Path
 
 runner = CliRunner()
 
@@ -19,13 +20,13 @@ runner = CliRunner()
 # --------------------------------------------------------------------------- #
 # core: normalize / match_terms
 # --------------------------------------------------------------------------- #
-def test_normalize_accepts_legacy_string_terms():
+def test_normalize_accepts_legacy_string_terms() -> None:
     out = inv.normalize({"terms": ["Fortinet", "Cisco"]})
     assert [it["name"] for it in out["items"]] == ["Fortinet", "Cisco"]
     assert all(it["enabled"] and it["aliases"] == [] for it in out["items"])
 
 
-def test_normalize_accepts_structured_terms_and_defaults():
+def test_normalize_accepts_structured_terms_and_defaults() -> None:
     out = inv.normalize({"enabled": True, "match_mode": "filter", "editable": True,
                          "terms": [{"name": "VMware", "aliases": ["ESXi"]},
                                    {"name": "Citrix", "enabled": False}]})
@@ -34,16 +35,16 @@ def test_normalize_accepts_structured_terms_and_defaults():
     assert out["items"][1]["enabled"] is False
 
 
-def test_normalize_dedups_by_name_case_insensitive_and_drops_empty():
+def test_normalize_dedups_by_name_case_insensitive_and_drops_empty() -> None:
     out = inv.normalize({"terms": ["Cisco", "cisco", "   ", {"name": ""}, {"aliases": ["x"]}]})
     assert [it["name"] for it in out["items"]] == ["Cisco"]
 
 
-def test_normalize_bad_mode_falls_back_to_highlight():
+def test_normalize_bad_mode_falls_back_to_highlight() -> None:
     assert inv.normalize({"match_mode": "nonsense"})["match_mode"] == "highlight"
 
 
-def test_is_editable_defaults_on_and_respects_explicit_false():
+def test_is_editable_defaults_on_and_respects_explicit_false() -> None:
     # Editing is on unless the operator explicitly locks it with editable: false.
     assert inv.is_editable(None) is True
     assert inv.is_editable({}) is True
@@ -55,14 +56,14 @@ def test_is_editable_defaults_on_and_respects_explicit_false():
     assert inv.normalize({"editable": False})["editable"] is False
 
 
-def test_match_terms_flattens_active_names_and_aliases():
+def test_match_terms_flattens_active_names_and_aliases() -> None:
     terms = [{"name": "VMware", "aliases": ["ESXi", "vCenter"]},
              {"name": "Citrix", "enabled": False, "aliases": ["NetScaler"]},
              "Fortinet"]
     assert inv.match_terms({"terms": terms}) == ["VMware", "ESXi", "vCenter", "Fortinet"]
 
 
-def test_match_terms_dedups_name_alias_overlap_case_insensitive():
+def test_match_terms_dedups_name_alias_overlap_case_insensitive() -> None:
     terms = [{"name": "Cisco", "aliases": ["cisco", "IOS"]}, {"name": "ios"}]
     assert inv.match_terms({"terms": terms}) == ["Cisco", "IOS"]
 
@@ -70,29 +71,29 @@ def test_match_terms_dedups_name_alias_overlap_case_insensitive():
 # --------------------------------------------------------------------------- #
 # core: validation
 # --------------------------------------------------------------------------- #
-def test_validate_items_rejects_non_list():
+def test_validate_items_rejects_non_list() -> None:
     with pytest.raises(inv.InventoryError):
         inv.validate_items({"name": "x"})
 
 
-def test_validate_items_rejects_empty_name():
+def test_validate_items_rejects_empty_name() -> None:
     with pytest.raises(inv.InventoryError):
         inv.validate_items([{"name": "   "}])
 
 
-def test_validate_items_rejects_duplicates():
+def test_validate_items_rejects_duplicates() -> None:
     with pytest.raises(inv.InventoryError):
         inv.validate_items([{"name": "A"}, {"name": "a"}])
 
 
-def test_validate_items_enforces_caps():
+def test_validate_items_enforces_caps() -> None:
     with pytest.raises(inv.InventoryError):
         inv.validate_items([{"name": "A"}] * (inv.MAX_ITEMS + 1))
     with pytest.raises(inv.InventoryError):
         inv.validate_items([{"name": "x" * (inv.MAX_NAME + 1)}])
 
 
-def test_validate_items_normalizes_strings_and_aliases():
+def test_validate_items_normalizes_strings_and_aliases() -> None:
     out = inv.validate_items(["Fortinet", {"name": " VMware ", "aliases": [" ESXi ", ""]}])
     assert out[0] == {"name": "Fortinet", "enabled": True, "aliases": []}
     assert out[1] == {"name": "VMware", "enabled": True, "aliases": ["ESXi"]}
@@ -101,7 +102,7 @@ def test_validate_items_normalizes_strings_and_aliases():
 # --------------------------------------------------------------------------- #
 # core: serialization / block mutation
 # --------------------------------------------------------------------------- #
-def test_term_to_yaml_uses_minimal_form():
+def test_term_to_yaml_uses_minimal_form() -> None:
     assert inv.term_to_yaml({"name": "Cisco", "enabled": True, "aliases": []}) == "Cisco"
     assert inv.term_to_yaml({"name": "VMware", "enabled": True, "aliases": ["ESXi"]}) == \
         {"name": "VMware", "aliases": ["ESXi"]}
@@ -109,7 +110,7 @@ def test_term_to_yaml_uses_minimal_form():
         {"name": "Citrix", "enabled": False}
 
 
-def test_apply_to_block_leaves_editable_untouched():
+def test_apply_to_block_leaves_editable_untouched() -> None:
     block = {"editable": True, "enabled": False, "terms": ["old"]}
     inv.apply_to_block(block, items=[{"name": "New", "enabled": True, "aliases": []}],
                        enabled=True, match_mode="filter")
@@ -118,12 +119,12 @@ def test_apply_to_block_leaves_editable_untouched():
     assert block["terms"] == ["New"]
 
 
-def test_apply_to_block_rejects_bad_mode():
+def test_apply_to_block_rejects_bad_mode() -> None:
     with pytest.raises(inv.InventoryError):
         inv.apply_to_block({}, items=[], match_mode="bogus")
 
 
-def test_save_inventory_round_trip_preserves_comments(tmp_path):
+def test_save_inventory_round_trip_preserves_comments(tmp_path: Path) -> None:
     cfg = tmp_path / "config.yaml"
     cfg.write_text(
         "# top comment\n"
@@ -148,7 +149,7 @@ def test_save_inventory_round_trip_preserves_comments(tmp_path):
     assert data["inventory"]["terms"][1] == {"name": "Ivanti", "enabled": False}
 
 
-def test_save_inventory_bad_mode_does_not_write(tmp_path):
+def test_save_inventory_bad_mode_does_not_write(tmp_path: Path) -> None:
     cfg = tmp_path / "config.yaml"
     cfg.write_text("inventory:\n  terms: [\"Fortinet\"]\n", encoding="utf-8")
     before = cfg.read_text(encoding="utf-8")
@@ -166,7 +167,7 @@ def _inv(cfg_path):
         return (yaml.safe_load(f) or {}).get("inventory", {})
 
 
-def test_cli_inventory_add_creates_block_and_lists(tmp_path):
+def test_cli_inventory_add_creates_block_and_lists(tmp_path: Path) -> None:
     cfg = tmp_path / "config.yaml"
     r = runner.invoke(app, ["inventory-add", "Fortinet", "--config", str(cfg)])
     assert r.exit_code == 0, r.output
@@ -178,7 +179,7 @@ def test_cli_inventory_add_creates_block_and_lists(tmp_path):
     assert "Fortinet" in r2.output
 
 
-def test_cli_inventory_add_with_aliases_and_disabled(tmp_path):
+def test_cli_inventory_add_with_aliases_and_disabled(tmp_path: Path) -> None:
     cfg = tmp_path / "config.yaml"
     r = runner.invoke(app, ["inventory-add", "VMware", "--aliases", "ESXi, vCenter",
                             "--disabled", "--config", str(cfg)])
@@ -187,7 +188,7 @@ def test_cli_inventory_add_with_aliases_and_disabled(tmp_path):
     assert item == {"name": "VMware", "enabled": False, "aliases": ["ESXi", "vCenter"]}
 
 
-def test_cli_inventory_add_merges_into_existing(tmp_path):
+def test_cli_inventory_add_merges_into_existing(tmp_path: Path) -> None:
     cfg = tmp_path / "config.yaml"
     runner.invoke(app, ["inventory-add", "Cisco", "--aliases", "IOS", "--config", str(cfg)])
     runner.invoke(app, ["inventory-add", "cisco", "--aliases", "NX-OS", "--config", str(cfg)])
@@ -196,7 +197,7 @@ def test_cli_inventory_add_merges_into_existing(tmp_path):
     assert terms[0] == {"name": "Cisco", "aliases": ["IOS", "NX-OS"]}
 
 
-def test_cli_inventory_enable_disable_remove(tmp_path):
+def test_cli_inventory_enable_disable_remove(tmp_path: Path) -> None:
     cfg = tmp_path / "config.yaml"
     runner.invoke(app, ["inventory-add", "Ivanti", "--config", str(cfg)])
     r = runner.invoke(app, ["inventory-disable", "ivanti", "--config", str(cfg)])
@@ -211,7 +212,7 @@ def test_cli_inventory_enable_disable_remove(tmp_path):
     assert _inv(cfg)["terms"] == []
 
 
-def test_cli_inventory_remove_missing_is_graceful(tmp_path):
+def test_cli_inventory_remove_missing_is_graceful(tmp_path: Path) -> None:
     cfg = tmp_path / "config.yaml"
     runner.invoke(app, ["inventory-add", "Fortinet", "--config", str(cfg)])
     r = runner.invoke(app, ["inventory-remove", "Nope", "--config", str(cfg)])
@@ -219,7 +220,7 @@ def test_cli_inventory_remove_missing_is_graceful(tmp_path):
     assert "No matching item found" in r.output
 
 
-def test_cli_inventory_preserves_other_sources(tmp_path):
+def test_cli_inventory_preserves_other_sources(tmp_path: Path) -> None:
     cfg = tmp_path / "config.yaml"
     cfg.write_text("sources:\n  rss:\n    enabled: true\n    feeds: []\n", encoding="utf-8")
     runner.invoke(app, ["inventory-add", "Fortinet", "--config", str(cfg)])

@@ -6,7 +6,7 @@ from cassandra_cti.transports.teams import TeamsTransport
 from cassandra_cti.models import Event
 
 
-def test_valid_http_url():
+def test_valid_http_url() -> None:
     assert valid_http_url("https://example.com/a")
     assert valid_http_url("http://abcdef1234.onion/x")   # dotted host (.onion)
     assert not valid_http_url("https://x")               # no dotted host -> Discord 400
@@ -18,14 +18,14 @@ def test_valid_http_url():
 def _capture(tr):
     box = {}
 
-    async def fake_post(payload):
+    async def fake_post(payload) -> None:
         box["payload"] = payload
 
     tr._post = fake_post
     return box
 
 
-def test_discord_omits_invalid_embed_url_but_keeps_valid():
+def test_discord_omits_invalid_embed_url_but_keeps_valid() -> None:
     bad = DiscordTransport("https://discord/wh", throttle_ms=0, emojis=False)
     box = _capture(bad)
     asyncio.run(bad.send([Event(source="s", title="t", url="https://x", summary="b")]))
@@ -37,7 +37,7 @@ def test_discord_omits_invalid_embed_url_but_keeps_valid():
     assert box2["payload"]["embeds"][0]["url"] == "https://good.com/x"
 
 
-def test_teams_omits_invalid_openuri():
+def test_teams_omits_invalid_openuri() -> None:
     tr = TeamsTransport("https://teams/wh", throttle_ms=0, emojis=False)
     box = _capture(tr)
     asyncio.run(tr.send([Event(source="s", title="t", url="https://x", summary="b")]))

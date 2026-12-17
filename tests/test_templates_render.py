@@ -39,7 +39,7 @@ def _ctx():
                 summary=ev.summary, url=ev.url, raw=RAW)
 
 
-def test_all_templates_render_without_error():
+def test_all_templates_render_without_error() -> None:
     ctx = _ctx()
     files = sorted(glob.glob(os.path.join(TDIR, "*.j2")))
     assert files, "no templates found"
@@ -49,7 +49,7 @@ def test_all_templates_render_without_error():
         assert out.strip(), f"{os.path.basename(f)} rendered empty"
 
 
-def test_ransomware_templates_tolerate_empty_raw():
+def test_ransomware_templates_tolerate_empty_raw() -> None:
     """A victim missing the infostealer / country / leak_url objects must not
     crash the card; the optional lines are simply omitted."""
     for name in ("ransomware_card.j2", "telegram_ransomware.j2"):
@@ -62,7 +62,7 @@ def test_ransomware_templates_tolerate_empty_raw():
         assert "onion" not in out.lower()           # absent leak_url -> no onion line
 
 
-def test_vuln_and_ioc_cards_surface_key_fields():
+def test_vuln_and_ioc_cards_surface_key_fields() -> None:
     """The new source-kind cards must render their defining datum: the CVE for a
     KEV card, the IOC value for an abuse.ch card."""
     for name in ("vuln_card.j2", "telegram_vuln.j2"):
@@ -79,7 +79,7 @@ def test_vuln_and_ioc_cards_surface_key_fields():
         assert "203.0.113.9:443" in out, f"{name} does not render the IOC"
 
 
-def test_new_cards_tolerate_empty_raw():
+def test_new_cards_tolerate_empty_raw() -> None:
     """A KEV/IOC card with an empty raw dict must not crash; optional lines are
     simply omitted, the title still renders."""
     for name in ("vuln_card.j2", "telegram_vuln.j2", "ioc_card.j2", "telegram_ioc.j2"):
@@ -89,7 +89,7 @@ def test_new_cards_tolerate_empty_raw():
         assert out.strip(), f"{name} rendered empty with empty raw"
 
 
-def test_default_templates_surface_article_title():
+def test_default_templates_surface_article_title() -> None:
     """The card/embed title is the source name, so the 'default' body templates
     must render the article title themselves."""
     ctx = _ctx()

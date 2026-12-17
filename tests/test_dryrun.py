@@ -3,6 +3,8 @@ import sqlite3
 
 import cassandra_cti.main as main
 from cassandra_cti.models import Event
+from pathlib import Path
+import pytest
 
 
 class FakeSource:
@@ -13,18 +15,18 @@ class FakeSource:
 
 
 class FakeTransport:
-    def __init__(self):
+    def __init__(self) -> None:
         self.batch_cfg = {}
         self.sent = 0
 
-    async def send(self, chunk, title=None, template_text=None):
+    async def send(self, chunk, title=None, template_text=None) -> None:
         self.sent += 1
 
-    async def aclose(self):
+    async def aclose(self) -> None:
         pass
 
 
-def _write_cfg(tmp_path):
+def _write_cfg(tmp_path: Path):
     cfg = tmp_path / "config.yaml"
     cfg.write_text(
         "schema_version: 1\n"
@@ -50,7 +52,7 @@ def _deliveries_ok(db_path):
         con.close()
 
 
-def _run(cfg, dry, monkeypatch):
+def _run(cfg, dry, monkeypatch: pytest.MonkeyPatch) -> None:
     async def fake_sources(_cfg):
         return [FakeSource()]
 
@@ -63,13 +65,13 @@ def _run(cfg, dry, monkeypatch):
     asyncio.run(main.run_once(cfg))
 
 
-def test_dry_run_does_not_persist_deliveries(tmp_path, monkeypatch):
+def test_dry_run_does_not_persist_deliveries(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     cfg = _write_cfg(tmp_path)
     _run(cfg, dry=True, monkeypatch=monkeypatch)
     assert _deliveries_ok(str(tmp_path / "cti.db")) == 0
 
 
-def test_real_run_persists_deliveries(tmp_path, monkeypatch):
+def test_real_run_persists_deliveries(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     cfg = _write_cfg(tmp_path)
     _run(cfg, dry=False, monkeypatch=monkeypatch)
     assert _deliveries_ok(str(tmp_path / "cti.db")) == 1

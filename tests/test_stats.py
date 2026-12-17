@@ -6,11 +6,11 @@ DATA = {"last_update": "2026-07-06T14:56:41.7+00:00",
         "stats": {"victims": 29431, "groups": 356, "press": 3768}}
 
 
-def test_stats_skips_without_key():
+def test_stats_skips_without_key() -> None:
     assert asyncio.run(RansomwareStats(api_key="").fetch()) == []
 
 
-def test_stats_emits_one_daily_digest():
+def test_stats_emits_one_daily_digest() -> None:
     evs = RansomwareStats(api_key="k")._normalize(DATA)
     assert len(evs) == 1
     ev = evs[0]

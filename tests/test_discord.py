@@ -16,18 +16,18 @@ def _capture(tr):
     """Replace the instance _post with a capturing no-op (fully offline)."""
     box = {}
 
-    async def fake_post(payload):
+    async def fake_post(payload) -> None:
         box["payload"] = payload
 
     tr._post = fake_post
     return box
 
 
-def test_dry_run_prints_and_skips_post(capsys, monkeypatch):
+def test_dry_run_prints_and_skips_post(capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("CTI_DRY_RUN", "1")
     tr = _t()
 
-    async def boom(payload):
+    async def boom(payload) -> None:
         raise AssertionError("_post must not be called during dry run")
 
     tr._post = boom
@@ -35,7 +35,7 @@ def test_dry_run_prints_and_skips_post(capsys, monkeypatch):
     assert "[DRYRUN:DISCORD]" in capsys.readouterr().out
 
 
-def test_title_truncated_to_256():
+def test_title_truncated_to_256() -> None:
     tr = _t(emojis=False)
     box = _capture(tr)
     asyncio.run(tr.send([Event(source="s", title="A" * 300, summary="x")]))
@@ -44,14 +44,14 @@ def test_title_truncated_to_256():
     assert title.endswith("...")
 
 
-def test_short_title_not_truncated():
+def test_short_title_not_truncated() -> None:
     tr = _t(emojis=False)
     box = _capture(tr)
     asyncio.run(tr.send([Event(source="s", title="t", summary="x")]))
     assert box["payload"]["embeds"][0]["title"] == "t"
 
 
-def test_description_truncated_to_4096():
+def test_description_truncated_to_4096() -> None:
     tr = _t(emojis=False)
     box = _capture(tr)
     asyncio.run(tr.send([Event(source="s", title="t", summary="x" * 5000)]))
@@ -60,7 +60,7 @@ def test_description_truncated_to_4096():
     assert desc.endswith("... (truncated)")
 
 
-def test_payload_shape_single_event_with_url():
+def test_payload_shape_single_event_with_url() -> None:
     tr = _t(emojis=False)
     box = _capture(tr)
     ev = Event(source="s", title="t", url="https://e.com/x", summary="body")
@@ -76,14 +76,14 @@ def test_payload_shape_single_event_with_url():
     assert "avatar_url" not in payload
 
 
-def test_no_embed_url_for_single_event_without_url():
+def test_no_embed_url_for_single_event_without_url() -> None:
     tr = _t(emojis=False)
     box = _capture(tr)
     asyncio.run(tr.send([Event(source="s", title="t", summary="body")]))
     assert "url" not in box["payload"]["embeds"][0]
 
 
-def test_multi_event_render_has_no_embed_url():
+def test_multi_event_render_has_no_embed_url() -> None:
     tr = _t(emojis=False)
     box = _capture(tr)
     events = [
@@ -94,7 +94,7 @@ def test_multi_event_render_has_no_embed_url():
     assert "url" not in box["payload"]["embeds"][0]
 
 
-def test_username_and_avatar_present_only_when_set():
+def test_username_and_avatar_present_only_when_set() -> None:
     tr = _t(emojis=False, username="Cassandra", avatar_url="https://a/av.png")
     box = _capture(tr)
     asyncio.run(tr.send([Event(source="s", title="t", url="https://e.com/x")]))
@@ -103,18 +103,18 @@ def test_username_and_avatar_present_only_when_set():
     assert payload["avatar_url"] == "https://a/av.png"
 
 
-def test_invalid_url_raises_valueerror_no_leak_and_not_retried(monkeypatch):
+def test_invalid_url_raises_valueerror_no_leak_and_not_retried(monkeypatch: pytest.MonkeyPatch) -> None:
     webhook = "https://discord.test/api/webhooks/1/secrettoken"
     tr = DiscordTransport(webhook_url=webhook, throttle_ms=0, emojis=False)
 
     calls = {"n": 0}
 
     class FakeSession:
-        def post(self, *args, **kwargs):
+        def post(self, *args, **kwargs) -> None:
             calls["n"] += 1
             raise aiohttp.InvalidURL(webhook)
 
-    async def noop_ensure():
+    async def noop_ensure() -> None:
         pass
 
     monkeypatch.setattr(tr, "_ensure_session", noop_ensure)

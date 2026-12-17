@@ -13,7 +13,7 @@ def _build(cfg):
     return asyncio.run(build_sources({"sources": cfg}))
 
 
-def test_build_sources_enables_every_configured_source():
+def test_build_sources_enables_every_configured_source() -> None:
     srcs = _build({
         "rss": {"enabled": True, "feeds": [{"name": "X", "url": "http://x", "tags": ["t"]}]},
         "ransomware_live": {"enabled": True, "api_key": "k", "lookback_days": 5},
@@ -27,7 +27,7 @@ def test_build_sources_enables_every_configured_source():
             RansomwareStats, RedFlagDomains} <= types
 
 
-def test_build_sources_skips_disabled():
+def test_build_sources_skips_disabled() -> None:
     assert _build({
         "rss": {"enabled": False, "feeds": []},
         "ransomware_live": {"enabled": False},
@@ -35,7 +35,7 @@ def test_build_sources_skips_disabled():
     }) == []
 
 
-def test_build_sources_passes_api_key_and_chain():
+def test_build_sources_passes_api_key_and_chain() -> None:
     srcs = _build({"ransomware_live": {"enabled": True, "api_key": "secret"}})
     rl = [s for s in srcs if isinstance(s, RansomwareLive)][0]
     assert rl.api_key == "secret"

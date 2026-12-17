@@ -23,12 +23,12 @@ def _tg(**kw):
 
 
 # -- Telegram ---------------------------------------------------------------
-def test_send_parse_error_resends_without_parse_mode():
+def test_send_parse_error_resends_without_parse_mode() -> None:
     tr = _tg()
     seen = []
     state = {"n": 0}
 
-    async def fake_post(payload):
+    async def fake_post(payload) -> None:
         # Snapshot each payload; send() mutates the same dict between calls.
         seen.append(dict(payload))
         state["n"] += 1
@@ -44,7 +44,7 @@ def test_send_parse_error_resends_without_parse_mode():
     assert "parse_mode" not in seen[1]        # retry stripped it (plain text)
 
 
-def test_post_retries_runtimeerror_but_not_parseerror(monkeypatch):
+def test_post_retries_runtimeerror_but_not_parseerror(monkeypatch: pytest.MonkeyPatch) -> None:
     async def _fast(*a, **k):
         return None
 
@@ -54,7 +54,7 @@ def test_post_retries_runtimeerror_but_not_parseerror(monkeypatch):
     # RuntimeError is transient -> tenacity retries up to stop_after_attempt(5).
     rt = {"n": 0}
 
-    async def boom_runtime(self):
+    async def boom_runtime(self) -> None:
         rt["n"] += 1
         raise RuntimeError("transient")
 
@@ -66,7 +66,7 @@ def test_post_retries_runtimeerror_but_not_parseerror(monkeypatch):
     # TelegramParseError is deterministic -> excluded from the retry policy.
     pe = {"n": 0}
 
-    async def boom_parse(self):
+    async def boom_parse(self) -> None:
         pe["n"] += 1
         raise TelegramParseError("nope")
 
@@ -76,7 +76,7 @@ def test_post_retries_runtimeerror_but_not_parseerror(monkeypatch):
     assert pe["n"] == 1
 
 
-def test_rate_limit_non_json_body_does_not_leak_token(monkeypatch):
+def test_rate_limit_non_json_body_does_not_leak_token(monkeypatch: pytest.MonkeyPatch) -> None:
     # A 429 whose body is not JSON (an intermediary returning HTML, say) must
     # not surface the bot token: aiohttp's decode error embeds api_url, and that
     # string would otherwise reach the logs and the deliveries store.
@@ -89,7 +89,7 @@ def test_rate_limit_non_json_body_does_not_leak_token(monkeypatch):
     class FakeResp:
         status = 429
 
-        async def json(self, *a, **k):
+        async def json(self, *a, **k) -> None:
             ri = aiohttp.RequestInfo(url=token_url, method="POST",
                                      headers=CIMultiDict(), real_url=token_url)
             raise aiohttp.ContentTypeError(ri, (), message="unexpected mimetype: text/html")
@@ -105,7 +105,7 @@ def test_rate_limit_non_json_body_does_not_leak_token(monkeypatch):
         def post(self, url, **kw):
             return FakeCtx()
 
-    async def fake_ensure(self):
+    async def fake_ensure(self) -> None:
         self._session = FakeSession()
 
     monkeypatch.setattr(TelegramTransport, "_ensure_session", fake_ensure)
@@ -125,7 +125,7 @@ def _fake_smtp_class():
     created = []
 
     class Fake:
-        def __init__(self, host, port, timeout=None, context=None):
+        def __init__(self, host, port, timeout=None, context=None) -> None:
             self.host = host
             self.port = port
             self.timeout = timeout
@@ -139,19 +139,19 @@ def _fake_smtp_class():
         def __exit__(self, *exc):
             return False
 
-        def starttls(self, context=None):
+        def starttls(self, context=None) -> None:
             self.actions.append("starttls")
 
-        def login(self, username, password):
+        def login(self, username, password) -> None:
             self.actions.append(("login", username, password))
 
-        def send_message(self, msg):
+        def send_message(self, msg) -> None:
             self.actions.append("send_message")
 
     return Fake, created
 
 
-def _run_send_sync(monkeypatch, **kw):
+def _run_send_sync(monkeypatch: pytest.MonkeyPatch, **kw):
     plain_cls, plain_created = _fake_smtp_class()
     ssl_cls, ssl_created = _fake_smtp_class()
     monkeypatch.setattr(smtplib, "SMTP", plain_cls)
@@ -163,7 +163,7 @@ def _run_send_sync(monkeypatch, **kw):
     return plain_created, ssl_created
 
 
-def test_smtp_ssl_uses_smtp_ssl(monkeypatch):
+def test_smtp_ssl_uses_smtp_ssl(monkeypatch: pytest.MonkeyPatch) -> None:
     plain, secure = _run_send_sync(monkeypatch, security="ssl", username="u", password="p")
     assert plain == [] and len(secure) == 1
     s = secure[0]
@@ -172,7 +172,7 @@ def test_smtp_ssl_uses_smtp_ssl(monkeypatch):
     assert ("login", "u", "p") in s.actions
 
 
-def test_smtp_starttls_uses_plain_with_starttls(monkeypatch):
+def test_smtp_starttls_uses_plain_with_starttls(monkeypatch: pytest.MonkeyPatch) -> None:
     plain, secure = _run_send_sync(monkeypatch, security="starttls", username="u", password="p")
     assert secure == [] and len(plain) == 1
     s = plain[0]
@@ -181,7 +181,7 @@ def test_smtp_starttls_uses_plain_with_starttls(monkeypatch):
     assert ("login", "u", "p") in s.actions
 
 
-def test_smtp_none_uses_plain_without_starttls(monkeypatch):
+def test_smtp_none_uses_plain_without_starttls(monkeypatch: pytest.MonkeyPatch) -> None:
     plain, secure = _run_send_sync(monkeypatch, security="none")
     assert secure == [] and len(plain) == 1
     s = plain[0]
@@ -189,7 +189,7 @@ def test_smtp_none_uses_plain_without_starttls(monkeypatch):
     assert "send_message" in s.actions
 
 
-def test_smtp_login_skipped_without_credentials(monkeypatch):
+def test_smtp_login_skipped_without_credentials(monkeypatch: pytest.MonkeyPatch) -> None:
     plain, secure = _run_send_sync(monkeypatch, security="starttls")
     s = plain[0]
     assert not any(isinstance(a, tuple) and a[0] == "login" for a in s.actions)

@@ -15,14 +15,14 @@ from cassandra_cti.llm import LLM, LLMError, _CLOUD
 CLOUD_KEYS = [meta["key"] for meta in _CLOUD.values()]
 
 
-def _clear_cloud_env(monkeypatch):
+def _clear_cloud_env(monkeypatch: pytest.MonkeyPatch) -> None:
     # Drop any ambient cloud keys so a developer's real environment cannot
     # change the outcome of a "no key set" assertion.
     for key in CLOUD_KEYS:
         monkeypatch.delenv(key, raising=False)
 
 
-def test_cloud_key_prefers_config_over_env(monkeypatch):
+def test_cloud_key_prefers_config_over_env(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("ANTHROPIC_API_KEY", "from-env")
     llm = LLM({"anthropic_api_key": "from-config"})
     assert llm._cloud_key("anthropic") == "from-config"
@@ -31,18 +31,18 @@ def test_cloud_key_prefers_config_over_env(monkeypatch):
     assert llm2._cloud_key("anthropic") == "from-env"
 
 
-def test_cloud_key_absent(monkeypatch):
+def test_cloud_key_absent(monkeypatch: pytest.MonkeyPatch) -> None:
     _clear_cloud_env(monkeypatch)
     assert LLM({})._cloud_key("openai") == ""
 
 
-def test_cloud_model_override_and_default():
+def test_cloud_model_override_and_default() -> None:
     assert LLM({"model": "custom-x"})._cloud_model("openai") == "custom-x"
     assert LLM({})._cloud_model("openai") == _CLOUD["openai"]["default_model"]
     assert LLM({})._cloud_model("anthropic") == _CLOUD["anthropic"]["default_model"]
 
 
-def test_resolve_explicit_cloud_with_key(monkeypatch):
+def test_resolve_explicit_cloud_with_key(monkeypatch: pytest.MonkeyPatch) -> None:
     _clear_cloud_env(monkeypatch)
     monkeypatch.setenv("ANTHROPIC_API_KEY", "k")
     r = asyncio.run(LLM({"provider": "anthropic"}).resolve())
@@ -54,14 +54,14 @@ def test_resolve_explicit_cloud_with_key(monkeypatch):
     assert r["providers"]["ollama"] is False
 
 
-def test_resolve_explicit_cloud_without_key(monkeypatch):
+def test_resolve_explicit_cloud_without_key(monkeypatch: pytest.MonkeyPatch) -> None:
     _clear_cloud_env(monkeypatch)
     r = asyncio.run(LLM({"provider": "openai"}).resolve())
     assert r["available"] is False
     assert r["provider"] is None
 
 
-def test_resolve_auto_picks_first_available_cloud_key(monkeypatch):
+def test_resolve_auto_picks_first_available_cloud_key(monkeypatch: pytest.MonkeyPatch) -> None:
     _clear_cloud_env(monkeypatch)
     # Only deepseek has a key, so auto (ollama unreachable) must land on it.
     monkeypatch.setenv("DEEPSEEK_API_KEY", "k")
@@ -70,20 +70,20 @@ def test_resolve_auto_picks_first_available_cloud_key(monkeypatch):
     assert r["model"] == _CLOUD["deepseek"]["default_model"]
 
 
-def test_resolve_ollama_unreachable_is_unavailable(monkeypatch):
+def test_resolve_ollama_unreachable_is_unavailable(monkeypatch: pytest.MonkeyPatch) -> None:
     _clear_cloud_env(monkeypatch)
     r = asyncio.run(LLM({"provider": "ollama"}).resolve())
     assert r["available"] is False
     assert r["provider"] is None
 
 
-def test_complete_without_provider_raises(monkeypatch):
+def test_complete_without_provider_raises(monkeypatch: pytest.MonkeyPatch) -> None:
     _clear_cloud_env(monkeypatch)
     with pytest.raises(LLMError):
         asyncio.run(LLM({"provider": "ollama"}).complete("hello"))
 
 
-def test_summarize_event_builds_prompt(monkeypatch):
+def test_summarize_event_builds_prompt(monkeypatch: pytest.MonkeyPatch) -> None:
     captured = {}
 
     async def fake_complete(self, prompt, system=None):
@@ -115,7 +115,7 @@ def test_summarize_event_builds_prompt(monkeypatch):
     assert "no Markdown" in captured["system"]
 
 
-def test_complete_wraps_transport_error_as_llmerror(monkeypatch):
+def test_complete_wraps_transport_error_as_llmerror(monkeypatch: pytest.MonkeyPatch) -> None:
     # A timeout or connection error from the provider must surface as LLMError
     # so callers (briefings, dashboard) handle it uniformly, not a raw aiohttp
     # or asyncio error that would crash a whole briefing run.
@@ -125,7 +125,7 @@ def test_complete_wraps_transport_error_as_llmerror(monkeypatch):
         return {"provider": "ollama", "model": "m", "available": True,
                 "providers": {}, "configured": "ollama"}
 
-    async def fake_ollama(self, model, prompt, system):
+    async def fake_ollama(self, model, prompt, system) -> None:
         raise asyncio.TimeoutError()
 
     monkeypatch.setattr(LLM, "resolve", fake_resolve)

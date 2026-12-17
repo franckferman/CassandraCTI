@@ -18,6 +18,8 @@ from cassandra_cti.sources.redflag import RedFlagDomains
 from cassandra_cti.sources.rss import RSS
 from cassandra_cti.store import Store
 from cassandra_cti.transports.teams import TeamsTransport
+from pathlib import Path
+import pytest
 
 ROOT = os.path.join(os.path.dirname(__file__), os.pardir)
 TEMPLATES = os.path.join(ROOT, "templates")
@@ -28,7 +30,7 @@ TEMPLATES = os.path.join(ROOT, "templates")
 # --------------------------------------------------------------------------
 
 class FakeSource:
-    def __init__(self, source, events):
+    def __init__(self, source, events) -> None:
         self.source = source
         self._events = events
 
@@ -37,18 +39,18 @@ class FakeSource:
 
 
 class FakeTransport:
-    def __init__(self, batch_cfg=None):
+    def __init__(self, batch_cfg=None) -> None:
         self.batch_cfg = batch_cfg or {}
         self.sent = []
 
-    async def send(self, chunk, title=None, template_text=None):
+    async def send(self, chunk, title=None, template_text=None) -> None:
         self.sent.append({"chunk": list(chunk), "title": title})
 
-    async def aclose(self):
+    async def aclose(self) -> None:
         pass
 
 
-def _cfg(tmp_path, routes, filters=None, store=None):
+def _cfg(tmp_path: Path, routes, filters=None, store=None):
     data = {
         "schema_version": 1,
         "sources": {},
@@ -63,7 +65,7 @@ def _cfg(tmp_path, routes, filters=None, store=None):
     return str(cfg)
 
 
-def _run(cfg, monkeypatch, sources, batch_cfg=None):
+def _run(cfg, monkeypatch: pytest.MonkeyPatch, sources, batch_cfg=None):
     built = []
 
     def fake_build_transport(ttype, params):
@@ -97,7 +99,7 @@ def _dated(n, source="rss:X"):
 # The per-source cap used to keep the OLDEST entries
 # --------------------------------------------------------------------------
 
-def test_cap_keeps_the_most_recent_entries(tmp_path, monkeypatch):
+def test_cap_keeps_the_most_recent_entries(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     # A chronological feed (oldest first) capped at 2 used to deliver its two
     # oldest entries; once marked delivered, the recent ones were never reached.
     cfg = _cfg(tmp_path, [{"name": "r", "include_sources": ["rss:X"], "transports": ["t1"]}],
@@ -106,7 +108,7 @@ def test_cap_keeps_the_most_recent_entries(tmp_path, monkeypatch):
     assert _titles(tr) == ["t3", "t4"]
 
 
-def test_delivery_order_is_chronological(tmp_path, monkeypatch):
+def test_delivery_order_is_chronological(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     # The most recent item must arrive last in the channel, where a reader looks first.
     cfg = _cfg(tmp_path, [{"name": "r", "include_sources": ["rss:X"], "transports": ["t1"]}],
                filters={"max_items_per_source": 3})
@@ -114,7 +116,7 @@ def test_delivery_order_is_chronological(tmp_path, monkeypatch):
     assert _titles(tr) == ["t1", "t2", "t3"]
 
 
-def test_undated_entries_survive_the_cap(tmp_path, monkeypatch):
+def test_undated_entries_survive_the_cap(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     # An entry without a date is treated as most recent, never starved by the cap.
     evs = _dated(3) + [Event(source="rss:X", title="nodate", url="https://e/nd")]
     cfg = _cfg(tmp_path, [{"name": "r", "include_sources": ["rss:X"], "transports": ["t1"]}],
@@ -133,7 +135,7 @@ PIEGE = 'Fix <a href="https://evil.example/pwn">CLICK NOW</a> available'
 def _payload(tr, ev, template_text=None):
     box = {}
 
-    async def fake_post(payload):
+    async def fake_post(payload) -> None:
         box["payload"] = payload
 
     tr._post = fake_post
@@ -141,7 +143,7 @@ def _payload(tr, ev, template_text=None):
     return box["payload"]
 
 
-def test_feed_title_cannot_inject_html_through_a_template():
+def test_feed_title_cannot_inject_html_through_a_template() -> None:
     tr = TeamsTransport(webhook_url="https://teams.test/wh", throttle_ms=0, emojis=False)
     tpl = open(os.path.join(TEMPLATES, "rss_default.j2"), encoding="utf-8").read()
     text = _payload(tr, Event(source="rss:F", title=PIEGE, url="https://e/1", summary="s"), tpl)["text"]
@@ -149,14 +151,14 @@ def test_feed_title_cannot_inject_html_through_a_template():
     assert '<a href="https://evil.example/pwn">' not in text
 
 
-def test_feed_title_cannot_inject_html_without_a_template():
+def test_feed_title_cannot_inject_html_without_a_template() -> None:
     tr = TeamsTransport(webhook_url="https://teams.test/wh", throttle_ms=0, emojis=False)
     ev = Event(source="rss:F", title="t", url="https://e/1", summary=PIEGE)
     text = _payload(tr, ev)["text"]
     assert '<a href="https://evil.example/pwn">' not in text
 
 
-def test_escaping_keeps_the_source_link_usable():
+def test_escaping_keeps_the_source_link_usable() -> None:
     tr = TeamsTransport(webhook_url="https://teams.test/wh", throttle_ms=0, emojis=False)
     tpl = open(os.path.join(TEMPLATES, "rss_default.j2"), encoding="utf-8").read()
     ev = Event(source="rss:F", title="t", url="https://e/x?a=1&b=2", summary="s")
@@ -168,7 +170,7 @@ def test_escaping_keeps_the_source_link_usable():
 # A truncated feed published an empty "(no title)" card
 # --------------------------------------------------------------------------
 
-def test_entry_without_title_and_link_is_skipped(monkeypatch, caplog):
+def test_entry_without_title_and_link_is_skipped(monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture) -> None:
     src = RSS(name="Broken", url="http://x/feed")
 
     async def fake_dl():
@@ -180,7 +182,7 @@ def test_entry_without_title_and_link_is_skipped(monkeypatch, caplog):
     assert "without title and link" in caplog.text
 
 
-def test_entry_with_a_title_but_no_link_is_kept(monkeypatch):
+def test_entry_with_a_title_but_no_link_is_kept(monkeypatch: pytest.MonkeyPatch) -> None:
     src = RSS(name="NoLink", url="http://x/feed")
 
     async def fake_dl():
@@ -200,18 +202,18 @@ def _render(name, **ctx):
     return Template(open(os.path.join(TEMPLATES, name), encoding="utf-8").read()).render(**ctx)
 
 
-def test_rss_template_emits_no_dead_link_without_url():
+def test_rss_template_emits_no_dead_link_without_url() -> None:
     out = _render("rss_default.j2", title="t", source="s", summary="body", url="", raw={})
     assert "View Link" not in out
 
 
-def test_domains_template_links_the_source_below_fifty():
+def test_domains_template_links_the_source_below_fifty() -> None:
     out = _render("domains_list.j2", title="Red Flag Domains", url="https://dl/x.txt",
                   summary="\n".join(f"d{i}.fr" for i in range(5)), raw={"count": 5})
     assert "full list" in out and "https://dl/x.txt" in out
 
 
-def test_domains_template_truncates_above_fifty():
+def test_domains_template_truncates_above_fifty() -> None:
     out = _render("domains_list.j2", title="Red Flag Domains", url="https://dl/x.txt",
                   summary="\n".join(f"d{i}.fr" for i in range(120)), raw={"count": 120})
     assert "Extrait (50/120)" in out or "(50/120)" in out
@@ -222,7 +224,7 @@ def test_domains_template_truncates_above_fifty():
 # Batching was disabled by ANY route template
 # --------------------------------------------------------------------------
 
-def test_template_uses_events_detection():
+def test_template_uses_events_detection() -> None:
     f = main._template_uses_events
     assert f("{% for e in events %}{{ e.title }}{% endfor %}") is True
     assert f("{{ events | length }}") is True
@@ -232,7 +234,7 @@ def test_template_uses_events_detection():
     assert f("{{ unclosed") is False
 
 
-def test_batching_applies_to_a_template_that_iterates_events(tmp_path, monkeypatch):
+def test_batching_applies_to_a_template_that_iterates_events(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     routes = [{"name": "r", "include_sources": ["rss:X"], "transports": ["t1"],
                "template": "templates/batch_default.j2"}]
     cfg = _cfg(tmp_path, routes)
@@ -241,7 +243,7 @@ def test_batching_applies_to_a_template_that_iterates_events(tmp_path, monkeypat
     assert [len(c["chunk"]) for c in tr.sent] == [5, 2]
 
 
-def test_batching_stays_off_for_a_per_item_template(tmp_path, monkeypatch):
+def test_batching_stays_off_for_a_per_item_template(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     routes = [{"name": "r", "include_sources": ["rss:X"], "transports": ["t1"],
                "template": "templates/rss_default.j2"}]
     cfg = _cfg(tmp_path, routes)
@@ -254,7 +256,7 @@ def test_batching_stays_off_for_a_per_item_template(tmp_path, monkeypatch):
 # An advisory revised upstream was never delivered again
 # --------------------------------------------------------------------------
 
-def test_upsert_event_reports_a_content_revision(tmp_path):
+def test_upsert_event_reports_a_content_revision(tmp_path: Path) -> None:
     s = Store(str(tmp_path / "s.db"))
     assert s.upsert_event("e1", "rss:A", "https://a/1", "Advisory", "body", None) is False
     assert s.upsert_event("e1", "rss:A", "https://a/1", "Advisory", "body", None) is False
@@ -262,7 +264,7 @@ def test_upsert_event_reports_a_content_revision(tmp_path):
     assert s.upsert_event("e1", "rss:A", "https://a/1", "[MaJ] Advisory", "new body", None) is True
 
 
-def test_resend_on_update_redelivers_only_the_revision(tmp_path, monkeypatch):
+def test_resend_on_update_redelivers_only_the_revision(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     routes = [{"name": "r", "include_sources": ["rss:X"], "transports": ["t1"]}]
     ev = Event(source="rss:X", title="Advisory", url="https://e/1", summary="body")
     revise = Event(source="rss:X", title="[MaJ] Advisory", url="https://e/1", summary="fixed")
@@ -274,7 +276,7 @@ def test_resend_on_update_redelivers_only_the_revision(tmp_path, monkeypatch):
     assert len(_run(cfg, monkeypatch, [("rss:X", [revise])])[0].sent) == 0  # no loop
 
 
-def test_resend_on_update_is_off_by_default(tmp_path, monkeypatch):
+def test_resend_on_update_is_off_by_default(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     routes = [{"name": "r", "include_sources": ["rss:X"], "transports": ["t1"]}]
     ev = Event(source="rss:X", title="Advisory", url="https://e/1", summary="body")
     revise = Event(source="rss:X", title="[MaJ] Advisory", url="https://e/1", summary="fixed")
@@ -287,18 +289,18 @@ def test_resend_on_update_is_off_by_default(tmp_path, monkeypatch):
 # The emoji described the article while the card title named the source
 # --------------------------------------------------------------------------
 
-def test_emoji_follows_the_source_when_the_title_is_imposed():
+def test_emoji_follows_the_source_when_the_title_is_imposed() -> None:
     ev = Event(source="rss:CERT-FR Alertes", title="Vulnerabilities in Microsoft Sharepoint")
     assert emoji_for(ev) == "Ⓜ️"                        # legacy: keyed on the article
     assert emoji_for(ev, by_source_only=True) == "📰"    # card titled with the source
 
 
-def test_custom_map_still_wins_over_source_only():
+def test_custom_map_still_wins_over_source_only() -> None:
     ev = Event(source="rss:CERT-FR Alertes", title="Microsoft")
     assert emoji_for(ev, {"rss:CERT-FR Alertes": "🇫🇷"}, by_source_only=True) == "🇫🇷"
 
 
-def test_teams_card_title_emoji_ignores_the_article(monkeypatch):
+def test_teams_card_title_emoji_ignores_the_article(monkeypatch: pytest.MonkeyPatch) -> None:
     tr = TeamsTransport(webhook_url="https://teams.test/wh", throttle_ms=0, emojis=True)
     ev = Event(source="rss:CERT-FR Alertes", title="Flaw in Microsoft Sharepoint", url="https://e/1")
     assert _payload(tr, ev)["title"].startswith("📰")
@@ -308,10 +310,10 @@ def test_teams_card_title_emoji_ignores_the_article(monkeypatch):
 # Sources that failed or were key-gated said nothing
 # --------------------------------------------------------------------------
 
-def test_redflag_logs_an_unreachable_index(monkeypatch, caplog):
+def test_redflag_logs_an_unreachable_index(monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture) -> None:
     src = RedFlagDomains(base_url="http://dl.test/daily/")
 
-    async def boom(url):
+    async def boom(url) -> None:
         raise RuntimeError("HTTP 404 fetching " + url)
 
     monkeypatch.setattr(src, "_download", boom)
@@ -320,7 +322,7 @@ def test_redflag_logs_an_unreachable_index(monkeypatch, caplog):
     assert "index" in caplog.text and "unreachable" in caplog.text
 
 
-def test_redflag_logs_an_index_without_any_dated_file(monkeypatch, caplog):
+def test_redflag_logs_an_index_without_any_dated_file(monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture) -> None:
     src = RedFlagDomains(base_url="http://dl.test/daily/")
 
     async def index(url):
@@ -332,7 +334,7 @@ def test_redflag_logs_an_index_without_any_dated_file(monkeypatch, caplog):
     assert "no YYYY-MM-DD.txt" in caplog.text
 
 
-def test_abusech_says_when_a_feed_needs_a_key(caplog):
+def test_abusech_says_when_a_feed_needs_a_key(caplog: pytest.LogCaptureFixture) -> None:
     src = AbuseCh(api_key=None, feeds=["threatfox"])
     with caplog.at_level(logging.WARNING):
         assert asyncio.run(src._threatfox()) == []
@@ -343,7 +345,7 @@ def test_abusech_says_when_a_feed_needs_a_key(caplog):
 # The shipped example promised a throughput the transport refuses
 # --------------------------------------------------------------------------
 
-def test_example_teams_connectors_respect_the_throttle_floor():
+def test_example_teams_connectors_respect_the_throttle_floor() -> None:
     raw = open(os.path.join(ROOT, "connectors.example.yaml"), encoding="utf-8").read()
     data = yaml.safe_load(re.sub(r"\$\{[^}]+\}", "placeholder", raw))
     for c in data["connectors"]:
@@ -356,14 +358,14 @@ def test_example_teams_connectors_respect_the_throttle_floor():
 # The fetcher claimed to be Chrome, which several sites answered with a 403
 # --------------------------------------------------------------------------
 
-def test_default_user_agent_identifies_the_tool():
+def test_default_user_agent_identifies_the_tool() -> None:
     from cassandra_cti.sources.rss import resolve_user_agent
     ua = resolve_user_agent(None)
     assert "CassandraCTI" in ua
     assert "Chrome" not in ua and "Mozilla" not in ua
 
 
-def test_user_agent_presets_and_verbatim_values():
+def test_user_agent_presets_and_verbatim_values() -> None:
     from cassandra_cti.sources.rss import resolve_user_agent
     assert "Firefox" in resolve_user_agent("firefox")
     assert "Firefox" in resolve_user_agent("FIREFOX")      # preset names are case-insensitive
@@ -371,7 +373,7 @@ def test_user_agent_presets_and_verbatim_values():
     assert resolve_user_agent("MyReader/1.0") == "MyReader/1.0"
 
 
-def test_user_agent_per_source_default_and_per_feed_override():
+def test_user_agent_per_source_default_and_per_feed_override() -> None:
     from cassandra_cti.sources.rss import build_rss_sources
     srcs = build_rss_sources({
         "user_agent": "feedreader",
@@ -384,7 +386,7 @@ def test_user_agent_per_source_default_and_per_feed_override():
     assert "Firefox" in srcs[1].user_agent
 
 
-def test_the_configured_user_agent_is_the_one_sent(monkeypatch):
+def test_the_configured_user_agent_is_the_one_sent(monkeypatch: pytest.MonkeyPatch) -> None:
     import asyncio
     from cassandra_cti.sources.rss import RSS
     src = RSS(name="X", url="http://x/feed", user_agent="MyReader/1.0")
@@ -406,7 +408,7 @@ def test_the_configured_user_agent_is_the_one_sent(monkeypatch):
 # A briefing with no template rendered with the per-alert layout
 # --------------------------------------------------------------------------
 
-def test_briefing_without_a_template_renders_the_body_not_the_alert_layout():
+def test_briefing_without_a_template_renders_the_body_not_the_alert_layout() -> None:
     from cassandra_cti.briefings import _DEFAULT_TEMPLATE, _load_template
     tpl = _load_template(None) or _DEFAULT_TEMPLATE
     out = Template(tpl).render(summary="Top 5: ...", source="news-24h", title="Point News")
@@ -415,7 +417,7 @@ def test_briefing_without_a_template_renders_the_body_not_the_alert_layout():
     assert "news-24h" not in out     # the internal name has no business on the card
 
 
-def test_a_configured_briefing_template_still_wins(tmp_path):
+def test_a_configured_briefing_template_still_wins(tmp_path: Path) -> None:
     from cassandra_cti.briefings import _DEFAULT_TEMPLATE, _load_template
     p = tmp_path / "custom.j2"
     p.write_text("CUSTOM {{ summary }}", encoding="utf-8")
@@ -427,7 +429,7 @@ def test_a_configured_briefing_template_still_wins(tmp_path):
 # The same ransomware victim was delivered twice when the backend fell back
 # --------------------------------------------------------------------------
 
-def test_dedup_key_survives_a_missing_url():
+def test_dedup_key_survives_a_missing_url() -> None:
     from cassandra_cti.util import make_event_id
     title = "Poca Valley Bank by Storm"
     with_url = make_event_id("ransomware.live", "https://www.ransomware.live/id/UG9jYQ==", title, dedup_key="Poca Valley Bank@Storm")
@@ -436,14 +438,14 @@ def test_dedup_key_survives_a_missing_url():
     assert with_url == without_url == onion
 
 
-def test_without_a_dedup_key_the_url_still_drives_identity():
+def test_without_a_dedup_key_the_url_still_drives_identity() -> None:
     from cassandra_cti.util import make_event_id
     a = make_event_id("rss:X", "https://e/1", "t")
     b = make_event_id("rss:X", "https://e/2", "t")
     assert a != b
 
 
-def test_ransomware_event_never_labels_an_onion_as_its_source():
+def test_ransomware_event_never_labels_an_onion_as_its_source() -> None:
     from cassandra_cti.sources.ransomware_live import RansomwareLive
     src = RansomwareLive(lookback_days=0)
     # posts.json shape: no permalink, only a leak site
@@ -456,7 +458,7 @@ def test_ransomware_event_never_labels_an_onion_as_its_source():
     assert ev.dedup_key == "ACME@storm"
 
 
-def test_ransomware_event_keeps_the_page_url_when_the_backend_provides_one():
+def test_ransomware_event_keeps_the_page_url_when_the_backend_provides_one() -> None:
     from cassandra_cti.sources.ransomware_live import RansomwareLive
     src = RansomwareLive(lookback_days=0)
     ev = src._normalize({"victim": "ACME", "group": "storm",
@@ -471,7 +473,7 @@ def test_ransomware_event_keeps_the_page_url_when_the_backend_provides_one():
 # Credit belongs on what the tool authors, not on what it relays
 # --------------------------------------------------------------------------
 
-def test_the_briefing_is_credited():
+def test_the_briefing_is_credited() -> None:
     from cassandra_cti.briefings import _DEFAULT_TEMPLATE
     out = Template(_DEFAULT_TEMPLATE).render(summary="Top 5: ...")
     assert "CassandraCTI" in out
@@ -479,7 +481,7 @@ def test_the_briefing_is_credited():
     assert "CassandraCTI" in Template(tpl).render(summary="Top 5: ...")
 
 
-def test_relayed_alerts_carry_no_credit():
+def test_relayed_alerts_carry_no_credit() -> None:
     # An alert card relays a CERT-FR or vendor advisory: the tool transports it,
     # it does not author it, so it signs nothing.
     for name in ("rss_default.j2", "ransomware_card.j2", "domains_list.j2", "vuln_card.j2"):
@@ -492,7 +494,7 @@ def test_relayed_alerts_carry_no_credit():
 # --------------------------------------------------------------------------
 
 class _FausseReponse:
-    def __init__(self, headers, status=200):
+    def __init__(self, headers, status=200) -> None:
         self.status = status
         self.headers = headers
 
@@ -507,7 +509,7 @@ class _FausseReponse:
 
 
 class _FausseSession:
-    def __init__(self, reponse):
+    def __init__(self, reponse) -> None:
         self._r = reponse
         self.closed = False
 
@@ -515,24 +517,24 @@ class _FausseSession:
         return self._r
 
 
-def _poste(tr, headers, caplog_level=logging.DEBUG):
+def _poste(tr, headers, caplog_level=logging.DEBUG) -> None:
     tr._session = _FausseSession(_FausseReponse(headers))
 
-    async def rien():
+    async def rien() -> None:
         pass
 
     tr._ensure_session = rien
     asyncio.run(tr._post({"@type": "MessageCard"}))
 
 
-def test_the_power_automate_run_id_is_logged(caplog):
+def test_the_power_automate_run_id_is_logged(caplog: pytest.LogCaptureFixture) -> None:
     tr = TeamsTransport(webhook_url="https://teams.test/wh", throttle_ms=0)
     with caplog.at_level(logging.DEBUG, logger="cassandra-cti.teams"):
         _poste(tr, {"x-ms-workflow-run-id": "0858410659694341236"})
     assert "0858410659694341236" in caplog.text
 
 
-def test_a_low_burst_quota_is_reported(caplog):
+def test_a_low_burst_quota_is_reported(caplog: pytest.LogCaptureFixture) -> None:
     tr = TeamsTransport(webhook_url="https://teams.test/wh", throttle_ms=0, quota_warn=50)
     with caplog.at_level(logging.WARNING, logger="cassandra-cti.teams"):
         _poste(tr, {"x-ms-ratelimit-burst-remaining-workflow-writes": "12",
@@ -540,14 +542,14 @@ def test_a_low_burst_quota_is_reported(caplog):
     assert "12 writes left" in caplog.text
 
 
-def test_a_healthy_quota_stays_quiet(caplog):
+def test_a_healthy_quota_stays_quiet(caplog: pytest.LogCaptureFixture) -> None:
     tr = TeamsTransport(webhook_url="https://teams.test/wh", throttle_ms=0, quota_warn=50)
     with caplog.at_level(logging.WARNING, logger="cassandra-cti.teams"):
         _poste(tr, {"x-ms-ratelimit-burst-remaining-workflow-writes": "561"})
     assert "writes left" not in caplog.text
 
 
-def test_an_event_with_a_dedup_key_is_not_resent_on_the_next_run(tmp_path, monkeypatch):
+def test_an_event_with_a_dedup_key_is_not_resent_on_the_next_run(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """The round trip, not the hash in isolation.
 
     The dedup check and the delivery record must agree on the identity. They
@@ -566,7 +568,7 @@ def test_an_event_with_a_dedup_key_is_not_resent_on_the_next_run(tmp_path, monke
     assert len(_run(cfg, monkeypatch, [("ransomware.live", [ev])])[0].sent) == 0
 
 
-def test_an_event_without_a_dedup_key_is_not_resent_either(tmp_path, monkeypatch):
+def test_an_event_without_a_dedup_key_is_not_resent_either(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     ev = Event(source="rss:X", title="t", url="https://e/1")
     routes = [{"name": "r", "include_sources": ["rss:X"], "transports": ["t1"]}]
     cfg = _cfg(tmp_path, routes)
@@ -574,7 +576,7 @@ def test_an_event_without_a_dedup_key_is_not_resent_either(tmp_path, monkeypatch
     assert len(_run(cfg, monkeypatch, [("rss:X", [ev])])[0].sent) == 0
 
 
-def test_the_card_heading_and_its_body_agree_on_the_emoji():
+def test_the_card_heading_and_its_body_agree_on_the_emoji() -> None:
     """Two call sites computed the emoji differently on the same card: the
     heading from the source, the template variable from the article title."""
     tr = TeamsTransport(webhook_url="https://teams.test/wh", throttle_ms=0, emojis=True)
@@ -585,7 +587,7 @@ def test_the_card_heading_and_its_body_agree_on_the_emoji():
     assert heading == body == "📰"
 
 
-def test_a_capped_briefing_tells_the_model_what_it_is_not_seeing(monkeypatch):
+def test_a_capped_briefing_tells_the_model_what_it_is_not_seeing(monkeypatch: pytest.MonkeyPatch) -> None:
     """The card heading counts every selected event, the model only sees
     max_items of them. Unless told, it writes "all 40 items" under a heading
     that says 88."""
@@ -608,13 +610,13 @@ def test_a_capped_briefing_tells_the_model_what_it_is_not_seeing(monkeypatch):
     assert "Items (2)" in seen["prompt"]        # no cap, no noise
 
 
-def test_sources_are_fetched_under_a_concurrency_bound(tmp_path, monkeypatch):
+def test_sources_are_fetched_under_a_concurrency_bound(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Over forty simultaneous lookups against a resolver that blinks returns
     EAI_AGAIN, and each loss looks like an unrelated site outage."""
     in_flight, peak = [], {"n": 0}
 
     class _Slow:
-        def __init__(self, i):
+        def __init__(self, i) -> None:
             self.source = f"rss:s{i}"
 
         async def fetch(self):
@@ -642,7 +644,7 @@ def test_sources_are_fetched_under_a_concurrency_bound(tmp_path, monkeypatch):
     assert peak["n"] > 1, "the bound must not serialise everything"
 
 
-def test_cves_are_listed_in_the_order_an_advisory_lists_them():
+def test_cves_are_listed_in_the_order_an_advisory_lists_them() -> None:
     from cassandra_cti.util import extract_cves
     assert extract_cves("CVE-2026-11224 and CVE-2026-11223") == ["CVE-2026-11223", "CVE-2026-11224"]
     assert extract_cves("cve-2025-9999 then CVE-2026-1000") == ["CVE-2025-9999", "CVE-2026-1000"]
@@ -651,7 +653,7 @@ def test_cves_are_listed_in_the_order_an_advisory_lists_them():
     assert extract_cves("CVE-20-1 is not one") == []       # four digits minimum
 
 
-def test_the_rss_card_drops_the_source_line_and_caps_the_excerpt():
+def test_the_rss_card_drops_the_source_line_and_caps_the_excerpt() -> None:
     """The heading is the source name, so the body must keep the article title.
     What it must not keep is a "Source:" line repeating that heading, or the
     full 1500-character summary the fetcher allows."""
@@ -674,7 +676,7 @@ def test_the_rss_card_drops_the_source_line_and_caps_the_excerpt():
 # ransomware.live: every backend lives on one project's infrastructure
 # --------------------------------------------------------------------------
 
-def test_a_successful_fetch_writes_the_mirror_and_an_outage_serves_it(tmp_path, monkeypatch):
+def test_a_successful_fetch_writes_the_mirror_and_an_outage_serves_it(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """If the project goes away, the chain ends at a remote URL and the source
     errors on every pass. The mirror is the last link, and it is maintained by
     normal operation so there is no second service to forget to start."""
@@ -697,7 +699,7 @@ def test_a_successful_fetch_writes_the_mirror_and_an_outage_serves_it(tmp_path, 
     # every remote backend now refuses
     outage = RansomwareLive(lookback_days=3650, mirror_path=str(path))
 
-    async def dead(url, headers=None):
+    async def dead(url, headers=None) -> None:
         raise RuntimeError("host unreachable")
 
     monkeypatch.setattr(outage, "_get_json", dead)
@@ -705,11 +707,11 @@ def test_a_successful_fetch_writes_the_mirror_and_an_outage_serves_it(tmp_path, 
     assert len(evs) == 1 and evs[0].title.startswith("ACME")
 
 
-def test_no_mirror_path_means_no_mirror_and_no_crash(tmp_path, monkeypatch):
+def test_no_mirror_path_means_no_mirror_and_no_crash(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     from cassandra_cti.sources.ransomware_live import RansomwareLive
     src = RansomwareLive(lookback_days=3650)
 
-    async def dead(url, headers=None):
+    async def dead(url, headers=None) -> None:
         raise RuntimeError("host unreachable")
 
     monkeypatch.setattr(src, "_get_json", dead)
@@ -719,7 +721,7 @@ def test_no_mirror_path_means_no_mirror_and_no_crash(tmp_path, monkeypatch):
     assert not list(tmp_path.iterdir())
 
 
-def test_a_truncated_write_cannot_replace_a_good_mirror(tmp_path, monkeypatch):
+def test_a_truncated_write_cannot_replace_a_good_mirror(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """The mirror is written beside the target and renamed: a crash halfway
     through must not leave a half-file, which is worse than none."""
     import json
@@ -733,18 +735,18 @@ def test_a_truncated_write_cannot_replace_a_good_mirror(tmp_path, monkeypatch):
     assert json.loads(path.read_text())["fetched_at"] == "2026-01-01T00:00:00+00:00"
 
 
-def test_a_network_failure_is_one_line_and_a_defect_keeps_its_traceback(tmp_path, monkeypatch, caplog):
+def test_a_network_failure_is_one_line_and_a_defect_keeps_its_traceback(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture) -> None:
     """Twelve stack dumps for one dropped wifi link buries the rest of the log.
     It also reads like a crash: the source lines inside those tracebacks are
     what made a dry-run marker appear in a run that was not a dry run."""
     import aiohttp
 
     class _Source:
-        def __init__(self, name, boom):
+        def __init__(self, name, boom) -> None:
             self.source = name
             self._boom = boom
 
-        async def fetch(self):
+        async def fetch(self) -> None:
             raise self._boom
 
     reseau = aiohttp.ClientConnectorError(
@@ -767,7 +769,7 @@ def test_a_network_failure_is_one_line_and_a_defect_keeps_its_traceback(tmp_path
     assert par_source["rss:bug"].exc_info is not None, "a real defect lost its stack"
 
 
-def test_focus_replaces_the_default_ranking_criteria():
+def test_focus_replaces_the_default_ranking_criteria() -> None:
     """In a ransomware-only channel, "prioritise ransomware-linked items"
     discriminates nothing: every item is one. The model then invents its own
     criterion, which may be sensible and is neither chosen nor repeatable."""
@@ -788,7 +790,7 @@ def test_focus_replaces_the_default_ranking_criteria():
     assert _system_prompt(5, None) == defaut
 
 
-def test_focus_reaches_the_model(monkeypatch):
+def test_focus_reaches_the_model(monkeypatch: pytest.MonkeyPatch) -> None:
     from cassandra_cti.briefings import _make_brief
     from types import SimpleNamespace
     seen = {}
@@ -804,7 +806,7 @@ def test_focus_reaches_the_model(monkeypatch):
     assert "victim sector, healthcare first" in seen["system"]
 
 
-def test_forcing_a_briefing_on_an_empty_window_sends_nothing(tmp_path):
+def test_forcing_a_briefing_on_an_empty_window_sends_nothing(tmp_path: Path) -> None:
     """Forcing exists to test a briefing, not to post one about nothing. Asked
     to rank an empty window the model speculates about a collection gap, and
     that card alarms a reader for no reason."""
@@ -818,11 +820,11 @@ def test_forcing_a_briefing_on_an_empty_window_sends_nothing(tmp_path):
         def events_between(self, _lo, _hi):
             return []
 
-        def mark_briefing_sent(self, *_a):
+        def mark_briefing_sent(self, *_a) -> None:
             raise AssertionError("marked a briefing that had nothing to say")
 
     class _Tr:
-        async def send(self, *_a, **_k):
+        async def send(self, *_a, **_k) -> None:
             raise AssertionError("sent a briefing about an empty window")
 
     b = SimpleNamespace(name="rw", transports=["t"], schedule="24h", at=None,
@@ -834,7 +836,7 @@ def test_forcing_a_briefing_on_an_empty_window_sends_nothing(tmp_path):
     assert n == 0
 
 
-def test_focus_and_at_survive_the_real_config_loader(tmp_path):
+def test_focus_and_at_survive_the_real_config_loader(tmp_path: Path) -> None:
     """focus and at were validated by the schema but dropped by the runtime
     BriefingDef and its parser, so getattr(b, "focus") was always None in
     production. Every focus/at test built the briefing by hand and missed it.

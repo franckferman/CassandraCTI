@@ -11,8 +11,8 @@ import pytest
 
 
 @pytest.fixture(autouse=True)
-def _no_network(monkeypatch):
-    async def _blocked(*args, **kwargs):
+def _no_network(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def _blocked(*args, **kwargs) -> None:
         raise AssertionError("real network call attempted in a test (mock it)")
     monkeypatch.setattr(aiohttp.ClientSession, "_request", _blocked)
 
@@ -31,15 +31,15 @@ def _restore_env():
 class FakeTransport:
     """Records sends instead of hitting the network."""
 
-    def __init__(self, batching=None):
+    def __init__(self, batching=None) -> None:
         self.batch_cfg = batching or {}
         self.sent = []
 
-    async def send(self, chunk, title=None, template_text=None):
+    async def send(self, chunk, title=None, template_text=None) -> None:
         self.sent.append({"chunk": list(chunk), "title": title,
                           "template_text": template_text})
 
-    async def aclose(self):
+    async def aclose(self) -> None:
         pass
 
 

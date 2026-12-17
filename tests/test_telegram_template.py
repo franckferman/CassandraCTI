@@ -16,26 +16,26 @@ def _render(raw, url=None, title="Victim by Group"):
     return tr._render([ev], template_text=TPL)
 
 
-def test_ransomware_template_shows_structured_fields():
+def test_ransomware_template_shows_structured_fields() -> None:
     text = _render({"group_name": "qilin", "country": "US", "activity": "Construction"})
     assert "<b>Group:</b> qilin" in text
     assert "US" in text and "Construction" in text
     assert "**" not in text                 # no leftover Markdown
 
 
-def test_ransomware_template_skips_empty_and_na_fields():
+def test_ransomware_template_skips_empty_and_na_fields() -> None:
     text = _render({"group_name": "qilin", "country": "", "activity": "N/A"})
     assert "Country:" not in text           # empty country skipped
     assert "Sector:" not in text            # "N/A" activity skipped
     assert "N/A" not in text
 
 
-def test_ransomware_template_labels_date_utc():
+def test_ransomware_template_labels_date_utc() -> None:
     text = _render({"group_name": "qilin", "discovered": "2026-07-06 14:02:56"})
     assert "2026-07-06 14:02:56 UTC" in text
 
 
-def test_ransomware_template_escapes_html():
+def test_ransomware_template_escapes_html() -> None:
     text = _render({"group_name": "a<b>c", "activity": "x & y"})
     assert "a&lt;b&gt;c" in text
     assert "x &amp; y" in text
@@ -48,7 +48,7 @@ def _render_domains(raw, summary="", url=None):
     return tr._render([ev], template_text=DOMAINS_TPL)
 
 
-def test_domains_template_shows_count_sample_and_link():
+def test_domains_template_shows_count_sample_and_link() -> None:
     text = _render_domains({"count": 1234, "date": "2026-07-05"},
                            summary="evil1.com\nevil2.com", url="https://x/list.txt")
     assert "1234" in text

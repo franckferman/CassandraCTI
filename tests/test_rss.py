@@ -3,9 +3,10 @@ import asyncio
 import feedparser
 
 from cassandra_cti.sources.rss import RSS, clean_html, tidy_summary
+import pytest
 
 
-def test_tidy_summary_drops_dangling_excerpt():
+def test_tidy_summary_drops_dangling_excerpt() -> None:
     # feeds cut the description mid-sentence -> drop the trailing fragment
     s = ('Full first sentence about the bug.\n\n'
          'A complete second paragraph that ends properly here.\n\n'
@@ -15,19 +16,19 @@ def test_tidy_summary_drops_dangling_excerpt():
     assert out.endswith('ends properly here. […]')
 
 
-def test_tidy_summary_keeps_complete_text_untouched():
+def test_tidy_summary_keeps_complete_text_untouched() -> None:
     # a complete single paragraph (even without a final period) must survive
     s = "Victim by group. Stolen: 300 GB 63,434 Files"
     assert tidy_summary(s) == s
 
 
-def test_tidy_summary_caps_length_at_word_boundary():
+def test_tidy_summary_caps_length_at_word_boundary() -> None:
     s = "word " * 500          # very long, single paragraph
     out = tidy_summary(s, max_len=100)
     assert len(out) <= 110 and out.endswith('[…]') and 'word' in out
 
 
-def test_tidy_summary_empty():
+def test_tidy_summary_empty() -> None:
     assert tidy_summary("") == "" and tidy_summary(None) == ""
 
 
@@ -39,12 +40,12 @@ RSS_XML = b"""<?xml version="1.0"?>
 </channel></rss>"""
 
 
-def test_clean_html_strips_tags():
+def test_clean_html_strips_tags() -> None:
     assert clean_html("<p>Hello <b>world</b></p>") == "Hello world"
     assert clean_html("") == ""
 
 
-def test_entry_to_event_maps_fields():
+def test_entry_to_event_maps_fields() -> None:
     entry = feedparser.parse(RSS_XML).entries[0]
     ev = RSS("X", "http://x", tags=["t"])._entry_to_event(entry)
     assert ev.title == "Item 1"
@@ -55,7 +56,7 @@ def test_entry_to_event_maps_fields():
     assert ev.tags == ["t"]
 
 
-def test_fetch_parses_valid_feed(monkeypatch):
+def test_fetch_parses_valid_feed(monkeypatch: pytest.MonkeyPatch) -> None:
     r = RSS("X", "http://x")
 
     async def fake_dl():
@@ -67,7 +68,7 @@ def test_fetch_parses_valid_feed(monkeypatch):
     assert evs[0].title == "Item 1"
 
 
-def test_fetch_on_garbage_returns_empty(monkeypatch):
+def test_fetch_on_garbage_returns_empty(monkeypatch: pytest.MonkeyPatch) -> None:
     r = RSS("X", "http://x")
 
     async def fake_dl():
