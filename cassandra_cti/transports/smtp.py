@@ -1,4 +1,8 @@
+# CassandraCTI - Modular Cyber Threat Intelligence Aggregator
+# Copyright (C) 2025 Franck Ferman
 # transports/smtp.py
+"""Email transport. Sends CTI alerts over SMTP (STARTTLS, implicit TLS, or
+plaintext relay) using the standard-library smtplib on a worker thread."""
 from __future__ import annotations
 import asyncio
 import html
@@ -29,10 +33,10 @@ class SMTPTransport:
 
     def __init__(self, host: str, port: int = 587, username: str | None = None,
                  password: str | None = None, from_addr: str | None = None,
-                 to_addrs=None, security: str = "starttls",
+                 to_addrs: str | list[str] | None = None, security: str = "starttls",
                  subject_prefix: str = "[CTI]", throttle_ms: int = 1000,
                  emojis: bool = True, emoji_map: dict | None = None,
-                 batching: dict | None = None, timeout: int = 30):
+                 batching: dict | None = None, timeout: int = 30) -> None:
         self.host = host
         self.port = int(port)
         self.username = username
@@ -50,7 +54,7 @@ class SMTPTransport:
         self.timeout = timeout
 
     def _render(self, events: List[Event], title: str | None = None,
-                template_text: str | None = None):
+                template_text: str | None = None) -> tuple[str, str]:
         ev0 = events[0]
         ttl = title or ev0.title or "CTI Alert"
         if self.emojis:
@@ -109,7 +113,8 @@ class SMTPTransport:
                 s.send_message(msg)
 
     async def send(self, events: List[Event], title: str | None = None,
-                   template_text: str | None = None):
+                   template_text: str | None = None) -> None:
+        """Render the batch as an email and send it over SMTP."""
         if os.getenv("CTI_DRY_RUN") == "1":
             rcpts = ", ".join(self.to_addrs)
             for ev in events:
@@ -124,5 +129,6 @@ class SMTPTransport:
         await asyncio.to_thread(self._send_sync, msg)
         await asyncio.sleep(self.throttle_ms / 1000.0)
 
-    async def aclose(self):
+    async def aclose(self) -> None:
+        """No-op. Each send opens and closes its own SMTP connection."""
         pass

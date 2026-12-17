@@ -1,12 +1,14 @@
 # CassandraCTI - Modular Cyber Threat Intelligence Aggregator
 # Copyright (C) 2025 Franck Ferman
 # transports/signal.py
-#
-# Signal has no hosted webhook / bot API, so this posts to YOUR self-hosted
-# signal-cli-rest-api bridge (e.g. the bbernhard/signal-cli-rest-api container):
-#     POST {api_url}/v2/send   {"message", "number", "recipients": [...]}
-# `recipients` may mix phone numbers (+336...) and group ids (group.xxxx=) in a
-# single connector, so one route can hit a person AND a group at once.
+"""Signal transport.
+
+Signal has no hosted webhook or bot API, so this posts to your self-hosted
+signal-cli-rest-api bridge (e.g. the bbernhard/signal-cli-rest-api container)
+at POST {api_url}/v2/send with {"message", "number", "recipients": [...]}.
+`recipients` may mix phone numbers (+336...) and group ids (group.xxxx=) in a
+single connector, so one route can reach a person and a group at once.
+"""
 from __future__ import annotations
 import asyncio
 import os
@@ -25,10 +27,12 @@ from ..net import ssl_ctx
 
 
 class SignalTransport:
-    def __init__(self, api_url: str, number: str, recipients,
+    """Signal transport posting to a self-hosted signal-cli-rest-api bridge."""
+
+    def __init__(self, api_url: str, number: str, recipients: str | list[str],
                  emojis: bool = True, emoji_map: dict | None = None,
                  throttle_ms: int = 0, text_mode: str | None = None,
-                 batching: dict | None = None, timeout: int = 30):
+                 batching: dict | None = None, timeout: int = 30) -> None:
         if not api_url:
             raise ValueError("signal: 'api_url' is required (your signal-cli-rest-api endpoint)")
         if not number:
@@ -48,7 +52,7 @@ class SignalTransport:
         self.timeout = timeout
         self._session: Optional[aiohttp.ClientSession] = None
 
-    async def _ensure_session(self):
+    async def _ensure_session(self) -> None:
         if self._session is None or self._session.closed:
             connector = aiohttp.TCPConnector(family=socket.AF_INET, ssl=ssl_ctx())
             self._session = aiohttp.ClientSession(
@@ -80,7 +84,7 @@ class SignalTransport:
     @retry(retry=retry_if_not_exception_type(ValueError),
            stop=stop_after_attempt(4),
            wait=wait_exponential(multiplier=1, min=1, max=30), reraise=True)
-    async def _post(self, payload: Dict[str, Any]):
+    async def _post(self, payload: Dict[str, Any]) -> None:
         await self._ensure_session()
         try:
             async with self._session.post(f"{self.api_url}/v2/send", json=payload) as resp:
@@ -88,11 +92,12 @@ class SignalTransport:
                     text = await resp.text()
                     raise RuntimeError(f"Signal API error {resp.status}: {text[:200]}")
         except aiohttp.InvalidURL:
-            # Deterministic bad config: don't retry.
+            # Deterministic bad config, so don't retry.
             raise ValueError("signal: invalid api_url (check the connector config)")
 
     async def send(self, events: List[Event], title: str | None = None,
-                   template_text: str | None = None):
+                   template_text: str | None = None) -> None:
+        """Render the batch as plain text and post it to the bridge."""
         if os.getenv("CTI_DRY_RUN") == "1":
             for ev in events:
                 print(f"[DRYRUN:SIGNAL] {ev.source} :: {ev.title} -> {ev.url}")
@@ -106,6 +111,7 @@ class SignalTransport:
         if self.throttle_ms:
             await asyncio.sleep(self.throttle_ms / 1000.0)
 
-    async def aclose(self):
+    async def aclose(self) -> None:
+        """Close the HTTP session if one was opened."""
         if self._session and not self._session.closed:
             await self._session.close()

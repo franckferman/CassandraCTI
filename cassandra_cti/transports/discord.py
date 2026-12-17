@@ -1,4 +1,8 @@
+# CassandraCTI - Modular Cyber Threat Intelligence Aggregator
+# Copyright (C) 2025 Franck Ferman
 # transports/discord.py
+"""Discord webhook transport. Renders each batch as an embed and posts it to a
+channel webhook, with retries and a configurable throttle."""
 from __future__ import annotations
 import asyncio
 import os
@@ -15,9 +19,11 @@ from ..net import ssl_ctx, valid_http_url
 
 
 class DiscordTransport:
+    """Discord webhook transport, one embed per batch."""
+
     def __init__(self, webhook_url: str, username: str | None = None, avatar_url: str | None = None,
                  throttle_ms: int = 500, emojis: bool = True, emoji_map: dict | None = None,
-                 batching: dict | None = None):
+                 batching: dict | None = None) -> None:
         self.webhook_url = webhook_url
         self.username = username
         self.avatar_url = avatar_url
@@ -27,18 +33,19 @@ class DiscordTransport:
         self.batch_cfg = batching or {}
         self._session: Optional[aiohttp.ClientSession] = None
 
-    async def _ensure_session(self):
+    async def _ensure_session(self) -> None:
         if self._session is None or self._session.closed:
             # Force IPv4 to avoid WSL IPv6 issues and increase timeout
             import socket
             connector = aiohttp.TCPConnector(family=socket.AF_INET, ssl=ssl_ctx())
             self._session = aiohttp.ClientSession(connector=connector, timeout=aiohttp.ClientTimeout(total=60))
 
-    def _render(self, events: List[Event], title: str | None = None, template_text: str | None = None):
+    def _render(self, events: List[Event], title: str | None = None,
+                template_text: str | None = None) -> tuple[str, str]:
         ev0 = events[0]
         ttl = title or ev0.title or "CTI Alert"
 
-        # Same rule as Teams: when the caller imposes the title (the source
+        # Same rule as Teams. When the caller imposes the title (the source
         # name), the emoji must describe the source, not the article. Computed
         # once so the heading and the template cannot disagree.
         emo = emoji_for(ev0, self.emoji_map, by_source_only=bool(title)) if self.emojis else ""
@@ -63,7 +70,7 @@ class DiscordTransport:
     @retry(retry=retry_if_not_exception_type(ValueError),
            stop=stop_after_attempt(5),
            wait=wait_exponential(multiplier=1, min=1, max=60), reraise=True)
-    async def _post(self, payload: dict):
+    async def _post(self, payload: dict) -> None:
         await self._ensure_session()
         try:
             async with self._session.post(self.webhook_url, json=payload, headers={"Content-Type": "application/json"}) as resp:
@@ -71,10 +78,12 @@ class DiscordTransport:
                     text = await resp.text()
                     raise RuntimeError(f"Discord webhook error {resp.status}: {text[:200]}")
         except aiohttp.InvalidURL:
-            # Deterministic (bad config): don't retry, don't leak the webhook URL.
+            # Deterministic (bad config), so don't retry and don't leak the URL.
             raise ValueError("Invalid Discord webhook URL (check the connector config)")
 
-    async def send(self, events: List[Event], title: str | None = None, template_text: str | None = None):
+    async def send(self, events: List[Event], title: str | None = None,
+                   template_text: str | None = None) -> None:
+        """Render the batch as an embed and post it to the webhook."""
         if os.getenv("CTI_DRY_RUN") == "1":
             for ev in events:
                 print(f"[DRYRUN:DISCORD] {ev.source} :: {ev.title} -> {ev.url}")
@@ -114,6 +123,7 @@ class DiscordTransport:
         await self._post(payload)
         await asyncio.sleep(self.throttle_ms / 1000.0)
 
-    async def aclose(self):
+    async def aclose(self) -> None:
+        """Close the HTTP session if one was opened."""
         if self._session:
             await self._session.close()

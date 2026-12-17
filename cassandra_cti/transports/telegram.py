@@ -1,4 +1,8 @@
+# CassandraCTI - Modular Cyber Threat Intelligence Aggregator
+# Copyright (C) 2025 Franck Ferman
 # transports/telegram.py
+"""Telegram transport. Posts each batch to a chat or channel through the Bot
+API sendMessage endpoint, with HTML parse_mode and a plain-text fallback."""
 from __future__ import annotations
 import asyncio
 import html
@@ -24,7 +28,7 @@ TELEGRAM_LIMIT = 4096
 _MD_ESCAPE = re.compile(r'\\([\\`*_{}\[\]()#+.!>~=|-])')
 
 
-def _demarkdown(s):
+def _demarkdown(s: str | None) -> str:
     return _MD_ESCAPE.sub(r'\1', s or "")
 
 
@@ -39,16 +43,16 @@ class TelegramParseError(Exception):
 class TelegramTransport:
     """Push messages to a Telegram chat/channel via the Bot API.
 
-    Unlike Teams/Discord there is no incoming-webhook URL: sending is a POST to
-    ``https://api.telegram.org/bot<token>/sendMessage`` with a ``chat_id``.
+    Unlike Teams/Discord there is no incoming-webhook URL, so sending is a POST
+    to ``https://api.telegram.org/bot<token>/sendMessage`` with a ``chat_id``.
     Create the bot with @BotFather, add it to the channel as admin, and use the
     channel @username or numeric id as ``chat_id``.
     """
 
-    def __init__(self, bot_token: str, chat_id, parse_mode: str = "HTML",
+    def __init__(self, bot_token: str, chat_id: str | int, parse_mode: str = "HTML",
                  throttle_ms: int = 1000, emojis: bool = True,
                  emoji_map: dict | None = None, batching: dict | None = None,
-                 disable_web_page_preview: bool = True):
+                 disable_web_page_preview: bool = True) -> None:
         self.api_url = f"https://api.telegram.org/bot{bot_token}/sendMessage"
         self.chat_id = chat_id
         self.parse_mode = parse_mode
@@ -59,7 +63,7 @@ class TelegramTransport:
         self.disable_preview = disable_web_page_preview
         self._session: Optional[aiohttp.ClientSession] = None
 
-    async def _ensure_session(self):
+    async def _ensure_session(self) -> None:
         if self._session is None or self._session.closed:
             # Share the project TLS context so the CTI_TLS_NO_VERIFY opt-out
             # applies here too (aiohttp verifies by default, so this does not
@@ -104,7 +108,7 @@ class TelegramTransport:
     @retry(retry=retry_if_not_exception_type(TelegramParseError),
            stop=stop_after_attempt(5),
            wait=wait_exponential(multiplier=1, min=1, max=60))
-    async def _post(self, payload: dict):
+    async def _post(self, payload: dict) -> None:
         await self._ensure_session()
         async with self._session.post(self.api_url, json=payload) as resp:
             if resp.status == 429:
@@ -128,7 +132,8 @@ class TelegramTransport:
                 raise RuntimeError(f"Telegram API error {resp.status}: {text[:200]}")
 
     async def send(self, events: List[Event], title: str | None = None,
-                   template_text: str | None = None):
+                   template_text: str | None = None) -> None:
+        """Render the batch and post it, resending as plain text on parse errors."""
         if os.getenv("CTI_DRY_RUN") == "1":
             for ev in events:
                 print(f"[DRYRUN:TELEGRAM] {ev.source} :: {ev.title} -> {ev.url}")
@@ -146,12 +151,13 @@ class TelegramTransport:
         try:
             await self._post(payload)
         except TelegramParseError:
-            # Malformed HTML entities in arbitrary CTI content: resend as plain.
+            # Malformed HTML entities in arbitrary CTI content, so resend as plain.
             payload.pop("parse_mode", None)
             await self._post(payload)
 
         await asyncio.sleep(self.throttle_ms / 1000.0)
 
-    async def aclose(self):
+    async def aclose(self) -> None:
+        """Close the HTTP session if one was opened."""
         if self._session:
             await self._session.close()
