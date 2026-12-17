@@ -1,4 +1,9 @@
+# CassandraCTI - Modular Cyber Threat Intelligence Aggregator
+# Copyright (C) 2025 Franck Ferman
 # store.py
+"""SQLite persistence for events, deliveries and briefings. Owns the schema,
+idempotent upserts, the dashboard read-only aggregates (stats, rising, CVE
+correlations) and the delivery bookkeeping the scheduler relies on."""
 from __future__ import annotations
 import json
 import sqlite3
@@ -58,6 +63,7 @@ CREATE INDEX IF NOT EXISTS ix_briefing_outputs_created ON briefing_outputs(id);
 
 
 def _now() -> str:
+    """Current UTC time as an ISO-8601 string with a ``Z`` suffix."""
     return datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
 
 
@@ -79,17 +85,22 @@ def _kind(source: str) -> str:
 
 
 class Store:
-    def __init__(self, path: str):
+    """SQLite-backed storage for events, deliveries and briefings."""
+
+    def __init__(self, path: str) -> None:
+        """Open (and migrate) the store at ``path``."""
         self.path = path
         self._init()
 
     # `with closing(conn) as db, db:` closes the connection (no leak) AND
     # commits via the connection's own context manager. Read-only helpers use
     # `with closing(conn) as db:` (close only).
-    def _connect(self):
+    def _connect(self) -> sqlite3.Connection:
+        """Open a new connection to the SQLite database."""
         return sqlite3.connect(self.path)
 
-    def _init(self):
+    def _init(self) -> None:
+        """Create the schema and migrate older databases in place."""
         with closing(self._connect()) as db, db:
             db.executescript(SCHEMA)
             # Migrate pre-existing DBs that predate the tags/meta columns.
@@ -101,7 +112,12 @@ class Store:
 
     def upsert_event(self, eid: str, source: str, url: str | None, title: str, summary: str,
                      published_at: str | None, tags: List[str] | None = None,
-                     meta: Dict[str, Any] | None = None):
+                     meta: Dict[str, Any] | None = None) -> bool:
+        """Insert or update an event.
+
+        Returns True when it revises a stored event (its title or summary
+        changed), False otherwise.
+        """
         now = _now()
         tags_json = json.dumps(list(tags)) if tags else None
         meta_json = json.dumps(meta) if meta else None
@@ -131,13 +147,15 @@ class Store:
         return revision
 
     def delivered_ok(self, eid: str, tid: str) -> bool:
+        """True if the event was already delivered successfully to the transport."""
         with closing(self._connect()) as db:
             cur = db.execute(
                 "SELECT 1 FROM deliveries WHERE event_id=? AND transport_id=? AND status='ok' LIMIT 1",
                 (eid, tid))
             return cur.fetchone() is not None
 
-    def mark_delivery(self, eid: str, tid: str, status: str, err: str | None = None):
+    def mark_delivery(self, eid: str, tid: str, status: str, err: str | None = None) -> None:
+        """Record a delivery attempt, bumping the attempt count on conflict."""
         now = _now()
         with closing(self._connect()) as db, db:
             db.execute(
@@ -153,7 +171,8 @@ class Store:
                 (eid, tid, now, status, err)
             )
 
-    def purge_ttl(self, days: int):
+    def purge_ttl(self, days: int) -> None:
+        """Delete events (and their deliveries) last seen more than ``days`` ago."""
         cutoff = (datetime.now(timezone.utc) - timedelta(days=int(days))).isoformat(timespec="seconds").replace("+00:00", "Z")
         with closing(self._connect()) as db, db:
             # Cascade to deliveries first so purged events don't leave orphaned
@@ -216,11 +235,13 @@ class Store:
             return out
 
     def briefing_last_sent(self, name: str) -> str | None:
+        """Timestamp a briefing was last sent, or None if it never was."""
         with closing(self._connect()) as db:
             row = db.execute("SELECT last_sent_at FROM briefings WHERE name=?", (name,)).fetchone()
             return row[0] if row else None
 
-    def mark_briefing_sent(self, name: str, when_iso: str):
+    def mark_briefing_sent(self, name: str, when_iso: str) -> None:
+        """Record when a briefing was last sent."""
         with closing(self._connect()) as db, db:
             db.execute(
                 "INSERT INTO briefings(name, last_sent_at) VALUES(?, ?) "
@@ -315,7 +336,7 @@ class Store:
         """
         now = datetime.now(timezone.utc)
 
-        def iso(dt):
+        def iso(dt: datetime) -> str:
             return dt.isoformat(timespec="seconds").replace("+00:00", "Z")
 
         cur_lo = iso(now - timedelta(days=days))
@@ -353,7 +374,7 @@ class Store:
         """
         now = datetime.now(timezone.utc)
 
-        def iso(dt):
+        def iso(dt: datetime) -> str:
             return dt.isoformat(timespec="seconds").replace("+00:00", "Z")
 
         # `ts` is a fixed column expression (no user input) inlined into each
@@ -372,7 +393,7 @@ class Store:
             for src, cnt in per_source.items():
                 per_category[_kind(src)] = per_category.get(_kind(src), 0) + cnt
 
-            def count_between(h_from, h_to):
+            def count_between(h_from: int, h_to: int) -> int:
                 lo = iso(now - timedelta(hours=h_from))
                 hi = iso(now - timedelta(hours=h_to)) if h_to else iso(now + timedelta(hours=1))
                 return db.execute(
@@ -427,6 +448,7 @@ class Store:
             }
 
     def unsent_since(self, transport_id: str, since_iso: str) -> List[Tuple[str, str, str, str, str, str]]:
+        """Events not yet delivered OK to a transport, oldest first, for backfill."""
         with closing(self._connect()) as db:
             cur = db.execute(
                 """
@@ -442,7 +464,8 @@ class Store:
             )
             return cur.fetchall()
 
-    def clear_seen(self, source_prefix: str | None, before_iso: str | None, since_iso: str | None = None):
+    def clear_seen(self, source_prefix: str | None, before_iso: str | None, since_iso: str | None = None) -> None:
+        """Forget stored events (and their deliveries) matching the given filters."""
         with closing(self._connect()) as db, db:
             if source_prefix and before_iso:
                 ids = [r[0] for r in db.execute("SELECT id FROM events WHERE source LIKE ? AND last_seen_at < ?", (f"{source_prefix}%", before_iso)).fetchall()]

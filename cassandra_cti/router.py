@@ -1,17 +1,22 @@
 # CassandraCTI - Modular Cyber Threat Intelligence Aggregator
 # Copyright (C) 2025 Franck Ferman
 # router.py
+"""Match events against configured routes. A route selects events by source,
+tag, regex or watched term, and names the transports that should deliver them."""
 from __future__ import annotations
 import logging
 import re
-from typing import List, Dict
+from typing import Any, Dict, List
 from .models import Event, public_meta
 from .config import RouteDef
 from .util import any_term_in
 
 
 class Router:
-    def __init__(self, routes: List[RouteDef], transports_by_id: Dict[str, any]):
+    """Route events to transports using each route's selector."""
+
+    def __init__(self, routes: List[RouteDef], transports_by_id: Dict[str, Any]) -> None:
+        """Compile route regexes up front, logging and skipping invalid ones."""
         self.routes = routes
         self.transports = transports_by_id
         log = logging.getLogger("cassandra-cti.router")
@@ -26,8 +31,8 @@ class Router:
                           r.name, r.include_regex, e)
 
     def match(self, ev: Event) -> List[RouteDef]:
+        """Return the routes that match an event, in config order."""
         out: List[RouteDef] = []
-        import logging
         logger = logging.getLogger("cassandra-cti.router")
 
         for r in self.routes:
