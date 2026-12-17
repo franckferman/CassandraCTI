@@ -1,6 +1,8 @@
 # CassandraCTI - Modular Cyber Threat Intelligence Aggregator
 # Copyright (C) 2025 Franck Ferman
 # config.py
+"""Load and validate config.yaml into typed Settings dataclasses, pulling in
+connector definitions and expanding ``${ENV}`` references along the way."""
 from __future__ import annotations
 import os
 import yaml
@@ -12,6 +14,8 @@ from .config_schema import SettingsModel
 
 @dataclass
 class TransportDef:
+    """A resolved transport instance, its id, type and expanded params."""
+
     id: str
     type: str
     params: Dict[str, Any]
@@ -19,17 +23,21 @@ class TransportDef:
 
 @dataclass
 class RouteDef:
+    """A delivery route parsed from config, its selector and transports."""
+
     name: str
     include_sources: Optional[List[str]] = None
     include_tags: Optional[List[str]] = None
     include_regex: Optional[str] = None
     include_terms: Optional[List[str]] = None
-    transports: List[str] = None
+    transports: Optional[List[str]] = None
     template: Optional[str] = None
 
 
 @dataclass
 class BriefingDef:
+    """A scheduled briefing parsed from config, its cadence and selector."""
+
     name: str
     transports: List[str]
     schedule: str = "24h"
@@ -48,6 +56,8 @@ class BriefingDef:
 
 @dataclass
 class Settings:
+    """The fully parsed configuration consumed by the service."""
+
     scheduler: Dict[str, Any]
     sources: Dict[str, Any]
     transports: List[TransportDef]
@@ -62,6 +72,7 @@ class Settings:
 
 
 def _flatten_transports_inline(raw: Dict[str, Any]) -> List[TransportDef]:
+    """Build TransportDefs from the inline ``transports`` block, skipping ``use``."""
     out: List[TransportDef] = []
     tcfg = raw.get("transports", {})
     for ttype, items in tcfg.items():
@@ -81,6 +92,7 @@ def _flatten_transports_inline(raw: Dict[str, Any]) -> List[TransportDef]:
 
 
 def _load_connectors(connectors_path: str | None) -> Dict[str, TransportDef]:
+    """Load the shared connectors file into TransportDefs keyed by id."""
     if not connectors_path:
         return {}
     path = os.path.expanduser(connectors_path)
@@ -99,13 +111,18 @@ def _load_connectors(connectors_path: str | None) -> Dict[str, TransportDef]:
 
 
 def load_settings(path: str, connectors_path: str | None = None) -> Settings:
+    """Load, validate and expand config.yaml into a Settings instance.
+
+    Connectors referenced under ``transports.use`` are resolved from
+    ``connectors_path`` (or $CTI_CONNECTORS, then connectors.yaml).
+    """
     with open(path, "r", encoding="utf-8") as f:
         raw = yaml.safe_load(f) or {}
 
     # Validate with Pydantic
     SettingsModel(**raw)
 
-    def _walk(x):
+    def _walk(x: Any) -> Any:
         if isinstance(x, dict):
             return {k: _walk(v) for k, v in x.items()}
         if isinstance(x, list):

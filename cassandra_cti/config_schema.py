@@ -1,21 +1,32 @@
+# CassandraCTI - Modular Cyber Threat Intelligence Aggregator
+# Copyright (C) 2025 Franck Ferman
 # config_schema.py
+"""Pydantic models that validate config.yaml before it is parsed into the
+dataclasses in config.py. Validation runs first so a malformed file fails with
+a clear error rather than a later attribute error."""
 from __future__ import annotations
 from pydantic import BaseModel, Field
 from typing import List, Dict, Any, Optional
 
 
 class Feed(BaseModel):
+    """One RSS feed entry, its display name, URL and optional tags."""
+
     name: str
     url: str
     tags: List[str] = Field(default_factory=list)
 
 
 class RSSCfg(BaseModel):
+    """The ``rss`` source block, a toggle plus its list of feeds."""
+
     enabled: bool = True
     feeds: List[Feed] = Field(default_factory=list)
 
 
 class Route(BaseModel):
+    """A delivery route, the selector that picks events plus its transports."""
+
     name: str
     include_sources: Optional[List[str]] = None
     include_tags: Optional[List[str]] = None
@@ -26,10 +37,12 @@ class Route(BaseModel):
 
 
 class Briefing(BaseModel):
+    """A scheduled recap, its cadence, selector, size bounds and framing."""
+
     name: str
     transports: List[str] = Field(default_factory=list)
     schedule: str = "24h"
-    at: Optional[str] = None      # "08:00": wall-clock time, local zone
+    at: Optional[str] = None      # wall-clock time like "08:00", local zone
     include_sources: Optional[List[str]] = None
     include_tags: Optional[List[str]] = None
     include_regex: Optional[str] = None
@@ -43,6 +56,8 @@ class Briefing(BaseModel):
 
 
 class SettingsModel(BaseModel):
+    """Top-level config schema, every recognized top-level block."""
+
     schema_version: int = 1
     scheduler: Dict[str, Any] = Field(default_factory=dict)
     sources: Dict[str, Any] = Field(default_factory=dict)
