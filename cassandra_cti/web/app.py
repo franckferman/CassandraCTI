@@ -16,7 +16,7 @@ import logging
 import queue
 import threading
 from collections import deque
-from typing import Any, Dict, Optional
+from typing import Any, Awaitable, Callable, Dict, Optional
 
 from aiohttp import web
 
@@ -124,7 +124,10 @@ def create_app(db_path: Optional[str], token: Optional[str], hub: DashboardHub,
     guard_active = _is_loopback_bind(host)
 
     @web.middleware
-    async def _rebind_guard(request: web.Request, handler):
+    async def _rebind_guard(
+        request: web.Request,
+        handler: Callable[[web.Request], Awaitable[web.StreamResponse]],
+    ) -> web.StreamResponse:
         if guard_active and request.method in _WRITE_METHODS:
             if _host_only(request.headers.get("Host", "")).lower() not in guard_hosts:
                 raise web.HTTPForbidden(
